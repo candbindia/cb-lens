@@ -10,7 +10,7 @@
 </script>
 
 <form class="card" onsubmit={submit}>
-  <h2>C&amp;B Company Intelligence</h2>
+  <h2>C&amp;B Lens</h2>
   <label>Email <input type="email" bind:value={email} required autocomplete="username"></label>
   <label>Password <input type="password" bind:value={password} required autocomplete="current-password"></label>
   {#if error}<p role="alert">{error}</p>{/if}

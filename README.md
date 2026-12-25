@@ -1,4 +1,4 @@
-# C&B Company Intelligence
+# C&B Lens
 
 A private web app over the Tamil Nadu company database: search, filters, charts, company profiles,
 team editing with history, custom columns and an IPO screen built on the CODISSIA workbook.

@@ -65,7 +65,7 @@
   </nav>
   <div class="shell">
     <header>
-      <b>Company Intelligence</b>
+      <b>C&amp;B Lens</b>
       <input bind:this={search} type="search" placeholder="Search company name or CIN  (Ctrl + K or /)" bind:value={app.filters.q}
         oninput={() => { if (app.view !== 'companies' && app.view !== 'insights') app.view = 'companies' }}>
       <span class="who">{app.me.name || app.me.email}</span>

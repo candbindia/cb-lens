@@ -9,7 +9,7 @@ from psycopg.types.json import Jsonb
 from . import auth, data, rules
 from .db import tx, next_version
 
-app = FastAPI(title="C&B Company Intelligence", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="C&B Lens", docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 TEXT = ["name", "district", "city", "pin", "address", "emails", "status", "entity_type", "website"]
