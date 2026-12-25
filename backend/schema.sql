@@ -50,6 +50,9 @@ create table if not exists cbci.funding_round(
   revenue_multiple float8, facilitators text, source_link text);
 create table if not exists cbci.investment(
   id serial primary key, investor text not null, type text, kind text, company text not null, round text, on_date date, lead text, first_investment text);
+-- who loaded what through the Upload screen
+create table if not exists cbci.upload(
+  id serial primary key, at timestamptz not null default now(), who text not null, kind text not null, filename text not null, summary jsonb not null);
 do $$ declare t text; begin
   for t in select tablename from pg_tables where schemaname='cbci' loop
     execute format('alter table cbci.%I enable row level security', t);

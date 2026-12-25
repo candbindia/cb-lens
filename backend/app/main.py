@@ -1,13 +1,14 @@
 from contextlib import asynccontextmanager
 import datetime as dt, io, os, re
 from pathlib import Path
-from fastapi import Body, Depends, FastAPI, HTTPException, Response
+from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 from psycopg.types.json import Jsonb
-from . import auth, data, rules
+from . import auth, data, rules, upload
 from .db import tx, next_version
 
 @asynccontextmanager
@@ -432,6 +433,34 @@ def delete_view(vid: int, u=Depends(auth.user)):
 
 
 # ---------- admin ----------
+@app.post("/api/admin/upload")
+async def upload_preview(request: Request, name: str, u=Depends(auth.admin)):
+    blob = bytearray()
+    async for chunk in request.stream():
+        blob += chunk
+        if len(blob) > upload.MAX_BYTES:
+            bad("That file is over 100 MB", 413)
+    return await run_in_threadpool(upload.preview, bytes(blob), name, u["email"])
+
+
+@app.post("/api/admin/upload/{token}")
+def upload_apply(token: str, u=Depends(auth.admin)):
+    out = upload.apply(token, u["email"])
+    data.invalidate()
+    return out
+
+
+@app.delete("/api/admin/upload/{token}")
+def upload_cancel(token: str, u=Depends(auth.admin)):
+    upload.drop(token, u["email"])
+    return {"ok": True}
+
+
+@app.get("/api/admin/uploads")
+def upload_history(u=Depends(auth.admin)):
+    return upload.history()
+
+
 @app.get("/api/admin")
 def admin_page(u=Depends(auth.admin)):
     with tx() as c:

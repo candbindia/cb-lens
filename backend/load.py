@@ -61,7 +61,7 @@ def read_master(path):
             yield rec
 
 
-def load_master(c, path):
+def load_master(c, path, say=print):
     q = lambda names: ",".join(f'"{n}"' for n in names)
     v = next_version(c)
     c.execute("create temp table incoming (like cbci.company including defaults) on commit drop")
@@ -86,7 +86,7 @@ def load_master(c, path):
               f"on conflict (cin) do update set {sets}, source = 'master', version = excluded.version, updated_at = now()",
               [v] + [n for n in COLS if n != "cin"])
     conflicts = c.execute("select count(*) n from cbci.conflict").fetchone()["n"]
-    print(f"master: {n} rows read, {conflicts} conflicts with team edits")
+    say(f"master: {n} rows read, {conflicts} conflicts with team edits")
 
 
 def norm(s):
@@ -94,7 +94,7 @@ def norm(s):
     return re.sub("[^A-Z0-9]", "", s.replace("(I)", "INDIA").replace("&", "AND"))
 
 
-def load_codissia(c, path):
+def load_codissia(c, path, say=print):
     vals = openpyxl.load_workbook(path, data_only=True)
     forms = openpyxl.load_workbook(path)
     fin, finf, base = vals["CODISSIA FINANCIALS"], forms["CODISSIA FINANCIALS"], vals["CODISSIA"]
@@ -145,7 +145,7 @@ def load_codissia(c, path):
         n += 1
         linked += bool(cid or (old and old["company_id"]))
     c.execute("update cbci.company set version=%s where id in (select company_id from cbci.codissia)", (v,))
-    print(f"codissia: {n} rows, {linked} linked to the master database, {kept} kept team-edited figures")
+    say(f"codissia: {n} rows, {linked} linked to the master database, {kept} kept team-edited figures")
 
 
 CIN = re.compile(r"^([LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}|[A-Z]{3}-\d{4})$")
@@ -181,7 +181,7 @@ def entity_type(cin):
     return {"PTC": "Private Limited Company", "PLC": "Public Limited Company", "OPC": "One Person Company"}.get(cin[12:15])
 
 
-def load_funding(c, path):
+def load_funding(c, path, say=print):
     companies = list(table(sheet_with(path, "CIN / Reg. ID", "Companies"), "CIN / Reg. ID"))
     rounds = list(table(sheet_with(path, "Round", "Funding Rounds"), "Round"))
     investors = list(table(sheet_with(path, "Investor", "Investors"), "Investor"))
@@ -249,14 +249,14 @@ def load_funding(c, path):
                    (select company_id, max(equity_cr) total from cbci.funded_company where company_id is not null group by company_id) f
                  where k.id=f.company_id and f.total is not null""", (v,))
     n = c.execute("select count(*) n from cbci.company where equity is not null").fetchone()["n"]
-    print(f"funding: {len(rounds)} rounds, {len(out)} companies, {len(investors)} investor rows")
-    print(f"         {added} companies added to the database, {n} companies now have an equity figure")
-    print(f"         not added: {no_cin} with no CIN, {len(bad_cin)} with an ID that is not a CIN or LLPIN")
+    say(f"funding: {len(rounds)} rounds, {len(out)} companies, {len(investors)} investor rows")
+    say(f"         {added} companies added to the database, {n} companies now have an equity figure")
+    say(f"         not added: {no_cin} with no CIN, {len(bad_cin)} with an ID that is not a CIN or LLPIN")
     for x in bad_cin[:10]:
-        print("           " + x)
+        say("           " + x)
 
 
-def load_ipo(c, path):
+def load_ipo(c, path, say=print):
     name_of, out = by_name(c), []
     for board, tab in (("SME", "SME IPO"), ("Mainboard", "MAINBOARD IPO")):
         for r in table(sheet_with(path, "COMPANY", tab), "COMPANY"):
@@ -270,7 +270,7 @@ def load_ipo(c, path):
     insert(c, "ipo_listing", out)
     for board in ("SME", "Mainboard"):
         rows = [x for x in out if x["board"] == board]
-        print(f"ipo {board}: {len(rows)} listings, {sum(bool(x['company_id']) for x in rows)} linked by name, "
+        say(f"ipo {board}: {len(rows)} listings, {sum(bool(x['company_id']) for x in rows)} linked by name, "
               f"{sum(x['listed_on'] is None for x in rows)} with no usable listing date")
 
 

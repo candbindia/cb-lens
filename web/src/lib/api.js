@@ -28,8 +28,9 @@ export async function api(path, method = 'GET', body, raw) {
     await getConfig()
     await supabaseToken('refresh_token', { refresh_token: session.refresh }).catch(() => {})
   }
-  const r = await fetch('/api' + path, { method, body: body && JSON.stringify(body),
-    headers: { Authorization: 'Bearer ' + session?.token, ...(body && { 'Content-Type': 'application/json' }) } })
+  const file = body instanceof Blob   // an uploaded file goes as it is
+  const r = await fetch('/api' + path, { method, body: file ? body : body && JSON.stringify(body),
+    headers: { Authorization: 'Bearer ' + session?.token, ...(body && { 'Content-Type': file ? 'application/octet-stream' : 'application/json' }) } })
   if (!r.ok) {
     const j = await r.json().catch(() => ({}))
     throw Object.assign(new Error(typeof j.detail === 'string' ? j.detail : 'Something went wrong (' + r.status + ')'), { status: r.status })

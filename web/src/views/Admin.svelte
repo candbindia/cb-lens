@@ -4,6 +4,7 @@
   import { D, sync } from '../lib/store.js'
   import { app, toast } from '../lib/state.svelte.js'
   import Skeleton from '../parts/Skeleton.svelte'
+  import Upload from '../parts/Upload.svelte'
 
   let data = $state(null), mode = $state('')
   let nu = $state({ email: '', name: '', role: 'member', password: '' })
@@ -23,6 +24,7 @@
 
 <div class="wrap">
   <h2>Admin</h2>
+  <Upload onloaded={load} />
   {#if data}
     <div class="card pad">
       <h3>People</h3>
