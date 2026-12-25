@@ -33,6 +33,23 @@ create table if not exists cbci.conflict(
   id serial primary key, company_id int not null references cbci.company(id), field text not null,
   team_value jsonb, file_value jsonb, at timestamptz not null default now(), unique(company_id, field));
 create table if not exists cbci.setting(key text primary key, value jsonb not null);
+-- added for the funding and IPO listing files; "if not exists" upgrades a database made earlier
+alter table cbci.company add column if not exists equity float8;
+alter table cbci.company add column if not exists source text not null default 'master';
+-- reference data: replaced as a whole on every upload
+create table if not exists cbci.ipo_listing(
+  id serial primary key, board text not null, company_id int references cbci.company(id), name text not null, listed_on date,
+  location text, state text, sector text, subsector text, industry text, issue_size_cr float8, pe float8, exchange text, merchant_banker text);
+create table if not exists cbci.funded_company(
+  id serial primary key, company_id int references cbci.company(id), name text not null, legal_name text, cin text, city text,
+  founded int, stage text, sector text, description text, founders text, equity_cr float8, valuation_cr float8, revenue_cr float8,
+  revenue_on date, ebitda_cr float8, profit_cr float8, employees float8, score float8, email text, phone text, website text, tracxn_url text);
+create table if not exists cbci.funding_round(
+  id serial primary key, company_id int references cbci.company(id), company text not null, on_date date, round text, equity boolean not null,
+  amount_cr float8, amount_usd_mn float8, city text, sector text, investors text, pre_money_cr float8, post_money_cr float8,
+  revenue_multiple float8, facilitators text, source_link text);
+create table if not exists cbci.investment(
+  id serial primary key, investor text not null, type text, kind text, company text not null, round text, on_date date, lead text, first_investment text);
 do $$ declare t text; begin
   for t in select tablename from pg_tables where schemaname='cbci' loop
     execute format('alter table cbci.%I enable row level security', t);

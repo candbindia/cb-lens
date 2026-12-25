@@ -3,7 +3,7 @@ import { D, lower, custom, str, order } from './store.js'
 export const BASE_FACETS = [['district', 'District'], ['sectors', 'Sector'], ['subsectors', 'Sub-sector'], ['status', 'Status'],
   ['entity_type', 'Entity type'], ['city', 'City'], ['ipo', 'IPO verdict (3 years)'], ['screen', 'IPO rough screen (1 year)']]
 export const BLANK = '(blank)'
-export const blankFilters = () => ({ q: '', pin: '', y0: '', y1: '', cap0: '', cap1: '', rev0: '', rev1: '', result: '', sel: {}, range: {} })
+export const blankFilters = () => ({ q: '', pin: '', y0: '', y1: '', cap0: '', cap1: '', rev0: '', rev1: '', revBlank: false, eq0: '', eq1: '', eqBlank: false, result: '', sel: {}, range: {} })
 
 function facets() {
   const out = BASE_FACETS.map(([key, label]) => ({ key, label, values: D[key].d, multi: key === 'sectors' || key === 'subsectors', codes: D[key].i }))
@@ -32,7 +32,13 @@ export function run(f, sortKey, desc) {
   const pass = new Uint8Array(n)
   const q = f.q.trim().toLowerCase(), pin = f.pin.trim()
   const y0 = lim(f.y0), y1 = lim(f.y1), c0 = lim(f.cap0), c1 = lim(f.cap1), r0 = lim(f.rev0), r1 = lim(f.rev1)
-  const money = (v, lo, hi) => (lo === null && hi === null) || (v !== null && (lo === null || v >= lo * 1e7) && (hi === null || v <= hi * 1e7))
+  // "blank" adds the companies with no figure to the range; on its own it shows only those
+  const money = (v, lo, hi, blank) => {
+    if (lo === null && hi === null) return !blank || v === null
+    if (v === null) return !!blank
+    return (lo === null || v >= lo * 1e7) && (hi === null || v <= hi * 1e7)
+  }
+  const e0 = lim(f.eq0), e1 = lim(f.eq1)
   const tests = Object.entries(f.range).map(([key, r]) => {
     const col = D.columns.find(c => c.key === key)
     if (!col) return null
@@ -49,7 +55,7 @@ export function run(f, sortKey, desc) {
     if (q && !lower[i].includes(q)) continue
     if (pin && !str('pin', i).startsWith(pin)) continue
     if (y0 !== null || y1 !== null) { const y = D.inc[i] / 10000 | 0; if (!y || (y0 !== null && y < y0) || (y1 !== null && y > y1)) continue }
-    if (!money(D.cap[i], c0, c1) || !money(D.revenue[i], r0, r1)) continue
+    if (!money(D.cap[i], c0, c1) || !money(D.revenue[i], r0, r1, f.revBlank) || !money(D.equity[i], e0, e1, f.eqBlank)) continue
     if (f.result) { const p = D.profit[i]; if (p === null || (f.result === 'profit' ? p <= 0 : p >= 0)) continue }
     if (tests.length && !tests.every(t => t(i))) continue
     let fails = 0, which = -1

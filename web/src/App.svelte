@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import { api, signedIn, signOut } from './lib/api.js'
   import { load, sync, forget } from './lib/store.js'
-  import { app, go, toast } from './lib/state.svelte.js'
+  import { app, go, toast, backProfile, closeProfile } from './lib/state.svelte.js'
   import Login from './views/Login.svelte'
   import Home from './views/Home.svelte'
   import Companies from './views/Companies.svelte'
@@ -25,7 +25,7 @@
       else error = e.message
     }
   }
-  async function leave() { signOut(); await forget(); ready = false; authed = false; app.me = null; app.profile = null; app.view = 'home' }
+  async function leave() { signOut(); await forget(); ready = false; authed = false; app.me = null; closeProfile(); app.view = 'home' }
 
   let busy = false
   async function poll() {
@@ -40,7 +40,7 @@
     const t = setInterval(poll, 5000)
     const key = e => {
       if (((e.ctrlKey || e.metaKey) && e.key === 'k') || (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) { e.preventDefault(); search?.focus() }
-      if (e.key === 'Escape') app.profile = null
+      if (e.key === 'Escape' && app.profile) backProfile()
     }
     addEventListener('keydown', key)
     return () => { clearInterval(t); removeEventListener('keydown', key) }

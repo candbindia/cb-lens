@@ -5,8 +5,8 @@ from . import rules
 
 ENC = ["district", "city", "pin", "entity_type", "status"]
 TAGS = ["sectors", "subsectors"]
-NUMS = ["cap", "revenue", "profit", "ebitda"]
-SELECT = """select id,cin,name,inc,district,city,pin,entity_type,status,listed,sectors,subsectors,cap,revenue,profit,ebitda,
+NUMS = ["cap", "revenue", "profit", "ebitda", "equity"]
+SELECT = """select id,cin,name,inc,district,city,pin,entity_type,status,listed,sectors,subsectors,cap,revenue,profit,ebitda,equity,
                    fin_date,custom,version from cbci.company"""
 _lock = threading.Lock()
 _snap = None

@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import { api } from '../lib/api.js'
   import { D, sync } from '../lib/store.js'
-  import { app, toast } from '../lib/state.svelte.js'
+  import { app, toast, openProfile, backProfile, closeProfile } from '../lib/state.svelte.js'
   import { money, pct, date, num, link } from '../lib/format.js'
   import Skeleton from '../parts/Skeleton.svelte'
 
@@ -12,14 +12,14 @@
     ['subsectors', 'Sub-sector(s), comma separated'], ['cap', 'Paid-up capital (₹)'], ['revenue', 'Revenue (₹)'], ['profit', 'Net profit (₹)'],
     ['ebitda', 'EBITDA (₹)'], ['employees', 'Employees']]
   const READONLY = [['cin', 'CIN'], ['inc', 'Incorporated'], ['fin_date', 'Financials as on'], ['auth_cap', 'Authorised capital'], ['loans', 'Loans outstanding'],
-    ['rating', 'Credit rating'], ['nic', 'Industry classification'], ['auditors', 'Auditor(s)'], ['listed', 'Listed']]
+    ['rating', 'Credit rating'], ['nic', 'Industry classification'], ['auditors', 'Auditor(s)'], ['listed', 'Listed'], ['equity', 'Equity raised'], ['source', 'Record from']]
   const GROUPS = [['Business', ['name', 'status', 'entity_type', 'sectors', 'subsectors', 'nic', 'listed']],
     ['Location and contact', ['district', 'city', 'pin', 'address', 'emails', 'website']],
-    ['Money and registration', ['cap', 'auth_cap', 'revenue', 'profit', 'ebitda', 'fin_date', 'loans', 'rating', 'employees', 'cin', 'inc', 'auditors']]]
-  const HEADLINE = [['revenue', 'Revenue'], ['profit', 'Net profit'], ['ebitda', 'EBITDA'], ['cap', 'Paid-up capital'], ['employees', 'Employees'], ['inc', 'Incorporated']]
+    ['Money and registration', ['cap', 'auth_cap', 'revenue', 'profit', 'ebitda', 'equity', 'fin_date', 'loans', 'rating', 'employees', 'cin', 'inc', 'auditors', 'source']]]
+  const HEADLINE = [['revenue', 'Revenue'], ['profit', 'Net profit'], ['ebitda', 'EBITDA'], ['cap', 'Paid-up capital'], ['employees', 'Employees'], ['inc', 'Incorporated'], ['equity', 'Equity raised']]
   const label = k => [...FIELDS, ...READONLY].find(x => x[0] === k)[1]
   const editable = k => FIELDS.some(x => x[0] === k)
-  const MONEY = ['cap', 'revenue', 'profit', 'ebitda', 'auth_cap', 'loans']
+  const MONEY = ['cap', 'revenue', 'profit', 'ebitda', 'auth_cap', 'loans', 'equity']
   const METRICS = [['revenue', 'Revenue'], ['ebitda', 'EBITDA'], ['pat', 'Profit after tax'], ['networth', 'Net worth'], ['nta', 'Net tangible assets'], ['debt', 'Total debt']]
 
   let data = $state.raw(null), tab = $state(target.tab || (target.cod ? 'IPO' : 'Overview'))
@@ -64,28 +64,28 @@
   }
   async function linkCin(e, cod) {
     e.preventDefault()
-    try { await api(`/codissia/${cod.id}/link`, 'POST', { cin }); toast('Linked'); app.profile = null; await refresh() } catch (x) { toast(x.message) }
+    try { await api(`/codissia/${cod.id}/link`, 'POST', { cin }); toast('Linked'); closeProfile(); await refresh() } catch (x) { toast(x.message) }
   }
   const fieldName = f => f.startsWith('custom.') ? cols.find(x => x.key === f.slice(7))?.label || f.slice(7)
     : f.startsWith('fin.') ? `${METRICS.find(m => m[0] === f.split('.')[1])?.[1]} FY${2026 - f.split('.')[2]}`
     : FIELDS.find(x => x[0] === f)?.[1] || f
-  const view = (k, v) => MONEY.includes(k) ? money(v) : k === 'inc' || k === 'fin_date' ? date(v) : asText(v) || 'n/a'
+  const view = (k, v) => k === 'source' ? (v === 'funding' ? 'Funding file (not in the master database)' : 'Master database') : MONEY.includes(k) ? money(v) : k === 'inc' || k === 'fin_date' ? date(v) : asText(v) || 'n/a'
   let tabs = $derived(target.cod ? ['IPO', 'Contacts', 'History'] : ['Overview', 'IPO', 'Peers', 'Contacts', 'History'])
 </script>
 
 <div class="fade-in">
-<button class="shade" aria-label="Close" onclick={() => app.profile = null}></button>
+<button class="shade" aria-label="Close" onclick={closeProfile}></button>
 <aside>
   {#if !data}<Skeleton tiles={4} rows={10} />
   {:else}
     <div class="top">
-      <div>
+      <div style="min-width:0">
         <h2>{c ? c.name : data.codissia[0].name}</h2>
         {#if c}<div class="row mut"><code>{c.cin}</code><span class="badge" class:good={c.status === 'Active'}>{c.status}</span><span>{c.district}</span>
           {#if link(c.tracxn_url)}<a href={link(c.tracxn_url)} target="_blank" rel="noreferrer">Tracxn profile</a>{/if}</div>
         {:else}<span class="badge warn">Not matched to the master database</span>{/if}
       </div>
-      <button class="btn" onclick={() => app.profile = null}>Close</button>
+      <div class="row" style="flex:none;flex-wrap:nowrap">{#if app.trail.length}<button class="btn" title="Esc" onclick={backProfile}>‹ Back</button>{/if}<button class="btn" onclick={closeProfile}>Close</button></div>
     </div>
     <div class="tabs">{#each tabs as t}<button class:on={tab === t} onclick={() => tab = t}>{t}</button>{/each}</div>
     <div class="content">
@@ -96,7 +96,7 @@
             {#if editing}<button class="btn primary">Save changes</button><button type="button" class="btn" onclick={() => editing = false}>Cancel</button>
             {:else}<button type="button" class="btn" onclick={startEdit}>Edit</button>{/if}
           </div>
-          {#if !editing}<div class="keys">{#each HEADLINE as [k, l]}<div class="card"><span class="mut">{l}</span><b>{view(k, c[k])}</b></div>{/each}</div>{/if}
+          {#if !editing}<div class="keys">{#each HEADLINE.filter(h => h[0] !== 'equity' || c.equity !== null) as [k, l]}<div class="card"><span class="mut">{l}</span><b>{view(k, c[k])}</b></div>{/each}</div>{/if}
           {#if cols.length}
             <h3>Team columns</h3>
             <dl>{#each cols as x (x.key)}
@@ -173,7 +173,7 @@
           <h3>Closest peers</h3>
           <p class="mut">Same sub-sector, similar revenue, same district first. Likely competitors, not confirmed ones.</p>
           <table class="plain"><thead><tr><th>Company</th><th>District</th><th class="r">Revenue</th><th class="r">Net profit</th></tr></thead><tbody>
-            {#each p.close as x}<tr><td><button class="link" onclick={() => app.profile = { id: x.id }}>{x.name}</button></td><td>{x.district}</td><td class="r">{money(x.revenue)}</td><td class="r">{money(x.profit)}</td></tr>{/each}
+            {#each p.close as x}<tr><td><button class="link" onclick={() => openProfile({ id: x.id }, { tab: 'Peers' })}>{x.name}</button></td><td>{x.district}</td><td class="r">{money(x.revenue)}</td><td class="r">{money(x.profit)}</td></tr>{/each}
           </tbody></table>
         {:else}<p class="mut">No sector is recorded for this company, so peers cannot be worked out. Add one under Overview.</p>{/if}
       {:else if tab === 'Contacts'}

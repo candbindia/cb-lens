@@ -1,9 +1,11 @@
-"""Load the two Excel files into Postgres.
-   python load.py --admin you@firm.com --master MASTER.xlsx [--codissia CODISSIA.xlsx]
+"""Load the Excel files into Postgres.
+   python load.py [--check] --master MASTER.xlsx [--funding FUNDING.xlsx] [--ipo IPO.xlsx] [--codissia CODISSIA.xlsx] [--admin you@firm.com]
+--check does the whole load, prints what would happen, then undoes it.
 Re-running is safe: values your team edited are kept, and differences are listed for the Admin."""
 import argparse, datetime as dt, json, re, uuid
 from pathlib import Path
 import openpyxl
+import psycopg
 from psycopg.types.json import Jsonb
 from app.db import tx, next_version
 
@@ -31,47 +33,59 @@ FIELDS = [("cin", "CIN / Entity ID", text), ("name", "Legal Entity Name", text),
 COLS = [f[0] for f in FIELDS]
 
 
-def read_master(path):
-    rows = openpyxl.load_workbook(path, read_only=True, data_only=True)["TN DATABASE"].iter_rows(values_only=True)
+def table(ws, key):
+    """Rows as dicts, starting after the row that holds the column names."""
     head = None
-    for r in rows:
+    for r in ws.iter_rows(values_only=True):
         if head is None:
-            if "CIN / Entity ID" in r:
+            if key in r:
                 head = list(r)
             continue
-        rec = [fn(r[head.index(h)]) for _, h, fn in FIELDS]
+        if any(v not in (None, "") for v in r):
+            yield dict(zip(head, r))
+
+
+def sheet_with(path, key, name=None):
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    for ws in ([wb[name]] if name else wb.worksheets):
+        if any(key in r for r in ws.iter_rows(max_row=10, values_only=True)):
+            return ws
+    raise SystemExit(f"{path}: no sheet with a '{key}' column")
+
+
+def read_master(path):
+    # the tab has been renamed between versions, so find it by its columns
+    for row in table(sheet_with(path, "CIN / Entity ID"), "CIN / Entity ID"):
+        rec = [fn(row[h]) for _, h, fn in FIELDS]
         if rec[0] and rec[1]:
             yield rec
 
 
-def load_master(path):
+def load_master(c, path):
     q = lambda names: ",".join(f'"{n}"' for n in names)
-    with tx() as c:
-        v = next_version(c)
-        c.execute("create temp table incoming (like cbci.company including defaults) on commit drop")
-        n = 0
-        with c.cursor().copy(f"copy incoming ({q(COLS)}) from stdin") as cp:
-            for rec in read_master(path):
-                cp.write_row(rec)
-                n += 1
-        # remember where the file disagrees with something the team changed
-        c.execute("delete from cbci.conflict")
-        edited = c.execute("select id, cin, overrides from cbci.company where overrides <> '{}'").fetchall()
-        for e in edited:
-            new = c.execute("select to_jsonb(i) j from incoming i where cin=%s", (e["cin"],)).fetchone()
-            old = c.execute("select to_jsonb(k) j from cbci.company k where id=%s", (e["id"],)).fetchone()["j"]
-            for f in e["overrides"]:
-                if new and f in COLS and new["j"].get(f) != old.get(f):
-                    c.execute("insert into cbci.conflict(company_id,field,team_value,file_value) values(%s,%s,%s,%s)",
-                              (e["id"], f, Jsonb(old.get(f)), Jsonb(new["j"].get(f))))
-        sets = ",".join(f'"{n}" = case when %s = any(cbci.company.overrides) then cbci.company."{n}" else excluded."{n}" end'
-                        for n in COLS if n != "cin")
-        c.execute(f"insert into cbci.company ({q(COLS)},version) select distinct on (cin) {q(COLS)}, %s from incoming "
-                  f"on conflict (cin) do update set {sets}, version = excluded.version, updated_at = now()",
-                  [v] + [n for n in COLS if n != "cin"])
-        c.execute("insert into cbci.setting values('dataset_id',%s) on conflict(key) do update set value=excluded.value",
-                  (Jsonb(uuid.uuid4().hex),))
-        conflicts = c.execute("select count(*) n from cbci.conflict").fetchone()["n"]
+    v = next_version(c)
+    c.execute("create temp table incoming (like cbci.company including defaults) on commit drop")
+    n = 0
+    with c.cursor().copy(f"copy incoming ({q(COLS)}) from stdin") as cp:
+        for rec in read_master(path):
+            cp.write_row(rec)
+            n += 1
+    # remember where the file disagrees with something the team changed
+    c.execute("delete from cbci.conflict")
+    edited = c.execute("select id, cin, overrides from cbci.company where overrides <> '{}'").fetchall()
+    for e in edited:
+        new = c.execute("select to_jsonb(i) j from incoming i where cin=%s", (e["cin"],)).fetchone()
+        old = c.execute("select to_jsonb(k) j from cbci.company k where id=%s", (e["id"],)).fetchone()["j"]
+        for f in e["overrides"]:
+            if new and f in COLS and new["j"].get(f) != old.get(f):
+                c.execute("insert into cbci.conflict(company_id,field,team_value,file_value) values(%s,%s,%s,%s)",
+                          (e["id"], f, Jsonb(old.get(f)), Jsonb(new["j"].get(f))))
+    sets = ",".join(f'"{n}" = case when %s = any(cbci.company.overrides) then cbci.company."{n}" else excluded."{n}" end'
+                    for n in COLS if n != "cin")
+    c.execute(f"insert into cbci.company ({q(COLS)},version) select distinct on (cin) {q(COLS)}, %s from incoming "
+              f"on conflict (cin) do update set {sets}, source = 'master', version = excluded.version, updated_at = now()",
+              [v] + [n for n in COLS if n != "cin"])
+    conflicts = c.execute("select count(*) n from cbci.conflict").fetchone()["n"]
     print(f"master: {n} rows read, {conflicts} conflicts with team edits")
 
 
@@ -80,7 +94,7 @@ def norm(s):
     return re.sub("[^A-Z0-9]", "", s.replace("(I)", "INDIA").replace("&", "AND"))
 
 
-def load_codissia(path):
+def load_codissia(c, path):
     vals = openpyxl.load_workbook(path, data_only=True)
     forms = openpyxl.load_workbook(path)
     fin, finf, base = vals["CODISSIA FINANCIALS"], forms["CODISSIA FINANCIALS"], vals["CODISSIA"]
@@ -99,54 +113,193 @@ def load_codissia(path):
     # CODISSIA tab column per metric: first of three year columns on the financials tab
     start = {"revenue": 5, "ebitda": 8, "pat": 11, "networth": 14, "nta": 17, "debt": 20}
     seen, n, linked, kept = {}, 0, 0, 0
-    with tx() as c:
-        v = next_version(c)
-        names = {}
-        for r in c.execute("select id, name from cbci.company"):
-            names.setdefault(norm(r["name"]), []).append(r["id"])
-        for r in range(4, fin.max_row + 1):
-            name = text(fin.cell(r, 4).value)
-            if not name:
-                continue
-            m = re.search(r"!C(\d+)", str(finf.cell(r, 4).value))
-            src = int(m.group(1)) if m else None
-            get = lambda col: base.cell(src, col).value if src else None
-            data = {k: [num(fin.cell(r, col + i).value) for i in range(3)] for k, col in start.items()}
-            entered = any(fin.cell(r, col).value not in (None, "") for col in range(5, 23))
-            nm = norm(name)
-            seen[nm] = seen.get(nm, 0) + 1
-            key = f"{nm}#{seen[nm]}"
-            cid = names[nm][0] if len(names.get(nm, [])) == 1 else None
-            old = c.execute("select edited, company_id from cbci.codissia where key=%s", (key,)).fetchone()
-            kept += bool(old and old["edited"])
-            c.execute("""insert into cbci.codissia(key,company_id,name,sector,auditor,auditor_firm,address,
-                   promoter_holding,shareholders,fin,entered,contacts,version)
-                 values(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                 on conflict(key) do update set company_id=coalesce(cbci.codissia.company_id, excluded.company_id),
-                   sector=excluded.sector, auditor=excluded.auditor, auditor_firm=excluded.auditor_firm,
-                   address=excluded.address, promoter_holding=excluded.promoter_holding, shareholders=excluded.shareholders,
-                   fin=case when cbci.codissia.edited then cbci.codissia.fin else excluded.fin end,
-                   entered=cbci.codissia.entered or excluded.entered, contacts=excluded.contacts, version=excluded.version""",
-                      (key, cid, name, text(get(5)), text(get(6)), text(get(7)), text(get(8)), num(get(9)), num(get(10)),
-                       Jsonb(data), entered, Jsonb(contacts.get(nm, [])), v))
-            n += 1
-            linked += bool(cid or (old and old["company_id"]))
-        c.execute("update cbci.company set version=%s where id in (select company_id from cbci.codissia)", (v,))
+    v = next_version(c)
+    names = {}
+    for r in c.execute("select id, name from cbci.company"):
+        names.setdefault(norm(r["name"]), []).append(r["id"])
+    for r in range(4, fin.max_row + 1):
+        name = text(fin.cell(r, 4).value)
+        if not name:
+            continue
+        m = re.search(r"!C(\d+)", str(finf.cell(r, 4).value))
+        src = int(m.group(1)) if m else None
+        get = lambda col: base.cell(src, col).value if src else None
+        data = {k: [num(fin.cell(r, col + i).value) for i in range(3)] for k, col in start.items()}
+        entered = any(fin.cell(r, col).value not in (None, "") for col in range(5, 23))
+        nm = norm(name)
+        seen[nm] = seen.get(nm, 0) + 1
+        key = f"{nm}#{seen[nm]}"
+        cid = names[nm][0] if len(names.get(nm, [])) == 1 else None
+        old = c.execute("select edited, company_id from cbci.codissia where key=%s", (key,)).fetchone()
+        kept += bool(old and old["edited"])
+        c.execute("""insert into cbci.codissia(key,company_id,name,sector,auditor,auditor_firm,address,
+               promoter_holding,shareholders,fin,entered,contacts,version)
+             values(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+             on conflict(key) do update set company_id=coalesce(cbci.codissia.company_id, excluded.company_id),
+               sector=excluded.sector, auditor=excluded.auditor, auditor_firm=excluded.auditor_firm,
+               address=excluded.address, promoter_holding=excluded.promoter_holding, shareholders=excluded.shareholders,
+               fin=case when cbci.codissia.edited then cbci.codissia.fin else excluded.fin end,
+               entered=cbci.codissia.entered or excluded.entered, contacts=excluded.contacts, version=excluded.version""",
+                  (key, cid, name, text(get(5)), text(get(6)), text(get(7)), text(get(8)), num(get(9)), num(get(10)),
+                   Jsonb(data), entered, Jsonb(contacts.get(nm, [])), v))
+        n += 1
+        linked += bool(cid or (old and old["company_id"]))
+    c.execute("update cbci.company set version=%s where id in (select company_id from cbci.codissia)", (v,))
     print(f"codissia: {n} rows, {linked} linked to the master database, {kept} kept team-edited figures")
+
+
+CIN = re.compile(r"^([LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}|[A-Z]{3}-\d{4})$")
+NOT_EQUITY = re.compile(r"debt|grant", re.I)
+
+
+def when(v):
+    """A date, whether the cell holds a date or Excel's day number. Placeholder years are dropped."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        v = dt.datetime(1899, 12, 30) + dt.timedelta(days=v)
+    d = date(v)
+    return d if d and d.year >= 1980 else None
+
+
+def insert(c, table_name, rows):
+    if rows:
+        cols = list(rows[0])
+        with c.cursor() as cur:
+            cur.executemany(f"insert into cbci.{table_name}({','.join(cols)}) values({','.join(['%s'] * len(cols))})",
+                            [[r[k] for k in cols] for r in rows])
+
+
+def by_name(c):
+    names = {}
+    for r in c.execute("select id, name from cbci.company"):
+        names.setdefault(norm(r["name"]), []).append(r["id"])
+    return lambda n: names[norm(n)][0] if n and len(names.get(norm(n), [])) == 1 else None
+
+
+def entity_type(cin):
+    if "-" in cin:
+        return "Limited Liability Partnership"
+    return {"PTC": "Private Limited Company", "PLC": "Public Limited Company", "OPC": "One Person Company"}.get(cin[12:15])
+
+
+def load_funding(c, path):
+    companies = list(table(sheet_with(path, "CIN / Reg. ID", "Companies"), "CIN / Reg. ID"))
+    rounds = list(table(sheet_with(path, "Round", "Funding Rounds"), "Round"))
+    investors = list(table(sheet_with(path, "Investor", "Investors"), "Investor"))
+    v = next_version(c)
+    for t in ("investment", "funding_round", "funded_company"):
+        c.execute(f"delete from cbci.{t}")
+    ids = {r["cin"]: r["id"] for r in c.execute("select id, cin from cbci.company")}
+    city_district = {r["city"].lower(): r["district"] for r in c.execute(
+        "select city, mode() within group (order by district) district from cbci.company "
+        "where city is not null and district is not null and source='master' group by city")}
+    name_of = by_name(c)
+    out, link, added, no_cin, bad_cin = [], {}, 0, 0, []
+    for r in companies:
+        name, legal = text(r["Company"]), text(r["Legal entity (India)"])
+        if not name:
+            continue
+        cin = (text(r["CIN / Reg. ID"]) or "").upper()
+        cid = ids.get(cin) if cin else None
+        if not cid:
+            cid = name_of(legal)
+        if not cid:
+            if not cin:
+                no_cin += 1
+            elif not CIN.match(cin):
+                bad_cin.append(f"{name}: {cin}")
+            else:
+                city = text(r["City"])
+                rupees = lambda key: None if num(r[key]) is None else num(r[key]) * 1e7
+                cid = c.execute(
+                    """insert into cbci.company(cin,name,entity_type,status,city,district,emails,sectors,revenue,ebitda,profit,
+                                                fin_date,employees,website,tracxn_url,source,version)
+                       values(%s,%s,%s,'Not known',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'funding',%s) returning id""",
+                    (cin, (legal or name).upper(), entity_type(cin), city, city_district.get((city or "").lower()),
+                     text(r["Email"]), tags(r["Sector"]), rupees("Revenue (INR Cr)"), rupees("EBITDA (INR Cr)"),
+                     rupees("Net profit (INR Cr)"), when(r["Revenue as on"]), num(r["Employees"]), website(r["Website"]),
+                     text(r["Tracxn profile"]), v)).fetchone()["id"]
+                ids[cin] = cid
+                added += 1
+        link[name] = cid
+        founded = text(r["Founded"])
+        out.append({"company_id": cid, "name": name, "legal_name": legal, "cin": cin or None, "city": text(r["City"]),
+                    "founded": int(float(founded)) if founded and founded.replace(".", "").isdigit() else None,
+                    "stage": text(r["Stage"]), "sector": text(r["Sector"]), "description": text(r["Description"]),
+                    "founders": text(r["Founders"]), "equity_cr": num(r["Total equity funding (INR Cr)"]),
+                    "valuation_cr": num(r["Latest valuation (INR Cr)"]), "revenue_cr": num(r["Revenue (INR Cr)"]),
+                    "revenue_on": when(r["Revenue as on"]), "ebitda_cr": num(r["EBITDA (INR Cr)"]),
+                    "profit_cr": num(r["Net profit (INR Cr)"]), "employees": num(r["Employees"]), "score": num(r["Tracxn score"]),
+                    "email": text(r["Email"]), "phone": text(r["Phone"]), "website": website(r["Website"]),
+                    "tracxn_url": text(r["Tracxn profile"])})
+    insert(c, "funded_company", out)
+    insert(c, "funding_round", [
+        {"company_id": link.get(text(r["Company"])), "company": text(r["Company"]), "on_date": when(r["Date"]), "round": text(r["Round"]),
+         "equity": not NOT_EQUITY.search(text(r["Round"]) or ""), "amount_cr": num(r["Amount (INR Cr)"]),
+         "amount_usd_mn": num(r["Amount (USD Mn)"]), "city": text(r["City"]), "sector": text(r["Sector"]),
+         "investors": text(r["Investors"]), "pre_money_cr": num(r["Pre-money valuation (INR Cr)"]),
+         "post_money_cr": num(r["Post-money valuation (INR Cr)"]), "revenue_multiple": num(r["Revenue multiple (x)"]),
+         "facilitators": text(r["Facilitators"]), "source_link": text(r["Source link"])} for r in rounds if text(r["Company"])])
+    insert(c, "investment", [
+        {"investor": text(r["Investor"]), "type": text(r["Investor type"]), "kind": text(r["Individual / Organisation"]),
+         "company": text(r["Company"]), "round": text(r["Round"]), "on_date": when(r["Date"]), "lead": text(r["Lead"]),
+         "first_investment": text(r["First investment"])} for r in investors if text(r["Investor"]) and text(r["Company"])])
+    # equity raised, shown and filtered on the company itself
+    c.execute("update cbci.company set equity=null, version=%s where equity is not null", (v,))
+    c.execute("""update cbci.company k set equity=f.total * 1e7, version=%s from
+                   (select company_id, max(equity_cr) total from cbci.funded_company where company_id is not null group by company_id) f
+                 where k.id=f.company_id and f.total is not null""", (v,))
+    n = c.execute("select count(*) n from cbci.company where equity is not null").fetchone()["n"]
+    print(f"funding: {len(rounds)} rounds, {len(out)} companies, {len(investors)} investor rows")
+    print(f"         {added} companies added to the database, {n} companies now have an equity figure")
+    print(f"         not added: {no_cin} with no CIN, {len(bad_cin)} with an ID that is not a CIN or LLPIN")
+    for x in bad_cin[:10]:
+        print("           " + x)
+
+
+def load_ipo(c, path):
+    name_of, out = by_name(c), []
+    for board, tab in (("SME", "SME IPO"), ("Mainboard", "MAINBOARD IPO")):
+        for r in table(sheet_with(path, "COMPANY", tab), "COMPANY"):
+            if not text(r["COMPANY"]):
+                continue
+            out.append({"board": board, "company_id": name_of(r["COMPANY"]), "name": text(r["COMPANY"]), "listed_on": when(r["LISTING YR"]),
+                        "location": text(r["LOCATION"]), "state": text(r["STATE"]), "sector": text(r["SECTOR"]),
+                        "subsector": text(r["SUB SECTOR"]), "industry": text(r["APOLLO SECTOR"]), "issue_size_cr": num(r["IPO SIZE (CR)"]),
+                        "pe": num(r["P/E RATIO"]), "exchange": text(r.get("EXCHANGE")), "merchant_banker": text(r["MERCHANT BANKER"])})
+    c.execute("delete from cbci.ipo_listing")
+    insert(c, "ipo_listing", out)
+    for board in ("SME", "Mainboard"):
+        rows = [x for x in out if x["board"] == board]
+        print(f"ipo {board}: {len(rows)} listings, {sum(bool(x['company_id']) for x in rows)} linked by name, "
+              f"{sum(x['listed_on'] is None for x in rows)} with no usable listing date")
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--master")
+    ap.add_argument("--funding")
+    ap.add_argument("--ipo")
     ap.add_argument("--codissia")
     ap.add_argument("--admin", help="email of the first Admin")
+    ap.add_argument("--check", action="store_true", help="show what would happen, change nothing")
     a = ap.parse_args()
+    # one transaction: everything goes in, or nothing does
     with tx() as c:
         c.execute((Path(__file__).parent / "schema.sql").read_text(encoding="utf-8"))
         if a.admin:
             c.execute("insert into cbci.app_user(email,role,can_export) values(%s,'admin',true) "
                       "on conflict(email) do update set role='admin', active=true, can_export=true", (a.admin.lower(),))
-    if a.master:
-        load_master(a.master)
-    if a.codissia:
-        load_codissia(a.codissia)
+        if a.master:
+            load_master(c, a.master)
+        if a.funding:
+            load_funding(c, a.funding)
+        if a.ipo:
+            load_ipo(c, a.ipo)
+        if a.codissia:
+            load_codissia(c, a.codissia)
+        if a.master or a.funding or a.codissia:
+            c.execute("insert into cbci.setting values('dataset_id',%s) on conflict(key) do update set value=excluded.value",
+                      (Jsonb(uuid.uuid4().hex),))
+        if a.check:
+            print("CHECK ONLY: nothing was saved. Run again without --check to load.")
+            raise psycopg.Rollback()

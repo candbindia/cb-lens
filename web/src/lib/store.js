@@ -27,7 +27,7 @@ function index() {
 
 export async function load() {
   const cached = await idb('readonly', s => s.get('snap'))
-  if (cached) {
+  if (cached?.equity) {   // a copy saved by an older version has no equity column
     D = cached; index()
     const c = await sync()
     if (c !== 'reset') return
@@ -46,7 +46,7 @@ export async function sync() {
   for (const r of c.rows) {
     const i = rowOf.get(r.id)
     if (i === undefined) continue
-    for (const k of ['cin', 'name', 'inc', 'v', 'cap', 'revenue', 'profit', 'ebitda']) D[k][i] = r[k]
+    for (const k of ['cin', 'name', 'inc', 'v', 'cap', 'revenue', 'profit', 'ebitda', 'equity']) D[k][i] = r[k]
     for (const k of ['district', 'city', 'pin', 'entity_type', 'status', 'screen', 'ipo']) D[k].i[i] = code(k, r[k])
     for (const k of ['sectors', 'subsectors']) D[k].i[i] = r[k].map(t => code(k, t))
     for (const k in D.custom) delete D.custom[k][i]

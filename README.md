@@ -57,9 +57,20 @@ the exposed schemas.
 `Dockerfile` builds one service that serves both the screens and the API. Use HTTPS (most hosts give it
 to you), set the four variables there, and keep the address private to the team.
 
-## Uploading a newer data file
-Run `python load.py --master new.xlsx`. Fields your team edited are kept; differences appear under Admin.
-Team columns are never touched. Companies missing from the new file stay in the database.
+## Uploading newer data files
+Run from the `backend` folder, with `DATABASE_URL` set. Back up the database first:
+
+    pg_dump -Fc -d "$env:DATABASE_URL" -f before-load.dump
+
+Then see what would change, without saving anything:
+
+    .\.venv\Scripts\python load.py --check --master "C:\path\master.xlsx" --funding "C:\path\funding.xlsx" --ipo "C:\path\ipo.xlsx"
+
+If the counts look right, run the same line without `--check`. Each file is optional.
+- Master: matched on CIN. Fields your team edited are kept; differences appear under Admin.
+- Funding: replaces the earlier funding data. Companies that have a CIN but are not in the master are added, marked "Funding file".
+  Equity raised on a company comes from the file's "Total equity funding" column.
+- IPO: replaces the earlier listing table (SME and Mainboard, all India). No screen shows this table yet; neither does one show funding rounds or investors.
 
 ## Things to know
 - **Export off does not mean data cannot be copied.** Anyone who can sign in receives the company list,

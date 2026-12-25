@@ -1,7 +1,7 @@
 <script>
   import { api } from '../lib/api.js'
   import { D } from '../lib/store.js'
-  import { app, toast } from '../lib/state.svelte.js'
+  import { app, toast, openProfile } from '../lib/state.svelte.js'
   import { num, pct } from '../lib/format.js'
   import Skeleton from '../parts/Skeleton.svelte'
 
@@ -41,7 +41,7 @@
       <tbody>
         {#each shown as r (r.id)}
           <tr>
-            <td><button class="link" onclick={() => app.profile = r.company_id ? { id: r.company_id, tab: 'IPO' } : { cod: r.id }}>{r.name}</button>
+            <td><button class="link" onclick={() => openProfile(r.company_id ? { id: r.company_id, tab: 'IPO' } : { cod: r.id })}>{r.name}</button>
               {#if !r.company_id}<span class="badge warn">unmatched</span>{/if}</td>
             <td>{label(r)}{#if r.capital.startsWith('Above')} <span class="badge warn">{r.capital}</span>{/if}</td>
             <td>{#if r.status}<span class="badge" class:good={r.status === 'Eligible'} class:warn={r.status.includes('not verified')}>{r.status}</span>{/if}</td>

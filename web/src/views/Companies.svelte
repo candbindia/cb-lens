@@ -2,7 +2,7 @@
   import { api } from '../lib/api.js'
   import { D, str, tags, custom, sync } from '../lib/store.js'
   import { run, blankFilters, BLANK } from '../lib/engine.js'
-  import { app, toggle, toast, go } from '../lib/state.svelte.js'
+  import { app, toggle, toast, go, openProfile } from '../lib/state.svelte.js'
   import { money, date, num, pct } from '../lib/format.js'
   import Facet from '../parts/Facet.svelte'
 
@@ -10,7 +10,7 @@
   // third value: the narrowest the column may get, in px. The CIN sits under the company name.
   const BASE = [['district', 'District', 108], ['city', 'City', 100], ['status', 'Status', 92], ['entity_type', 'Type', 130],
     ['sectors', 'Sector', 130], ['subsectors', 'Sub-sector', 130], ['inc', 'Incorporated', 100], ['cap', 'Paid-up capital', 112],
-    ['revenue', 'Revenue', 92], ['profit', 'Net profit', 92], ['ebitda', 'EBITDA', 92], ['ipo', 'IPO verdict', 130], ['screen', 'Rough screen', 112]]
+    ['revenue', 'Revenue', 92], ['profit', 'Net profit', 104], ['ebitda', 'EBITDA', 92], ['equity', 'Equity raised', 112], ['ipo', 'IPO verdict', 130], ['screen', 'Rough screen', 112]]
   const DEFAULT = ['district', 'status', 'sectors', 'inc', 'cap', 'revenue', 'profit']
   const stored = () => { try { return JSON.parse(localStorage.getItem('cbci-cols')) } catch { return null } }
 
@@ -67,10 +67,10 @@
     if (k.startsWith('custom.')) return custom(k.slice(7), i)
     if (k === 'inc') return date(D.inc[i])
     if (k === 'sectors' || k === 'subsectors') return tags(k, i).join(', ') || 'n/a'
-    if (['cap', 'revenue', 'profit', 'ebitda'].includes(k)) return money(D[k][i])
+    if (['cap', 'revenue', 'profit', 'ebitda', 'equity'].includes(k)) return money(D[k][i])
     return str(k, i)
   }
-  const sort = k => { if (sortKey === k) desc = !desc; else { sortKey = k; desc = ['inc', 'cap', 'revenue', 'profit', 'ebitda'].includes(k) } }
+  const sort = k => { if (sortKey === k) desc = !desc; else { sortKey = k; desc = ['inc', 'cap', 'revenue', 'profit', 'ebitda', 'equity'].includes(k) } }
   const remember = () => { localStorage.setItem('cbci-cols', JSON.stringify(shown)); localStorage.setItem('cbci-hide', JSON.stringify(hidden)) }
   const flip = (list, k) => list.includes(k) ? list.filter(x => x !== k) : [...list, k]
 
@@ -86,6 +86,16 @@
   }
   const focus = el => el.focus()
 
+  async function dropColumn(c) {
+    if (!confirm(`Delete the column “${c.label}” for everyone?`)) return
+    try {
+      await api('/columns/' + c.key, 'DELETE')
+      delete app.filters.sel['custom.' + c.key]; delete app.filters.range[c.key]
+      if (sortKey === 'custom.' + c.key) sortKey = 'name'
+      if (await sync()) app.rev++
+      toast('Column deleted')
+    } catch (x) { toast(x.message) }
+  }
   async function addColumn(ev) {
     ev.preventDefault()
     try {
@@ -113,10 +123,11 @@
   {#snippet pickList(key, open = false)}
     {#if facet[key]}<Facet label={facet[key].label} values={facet[key].values} counts={facet[key].counts} selected={app.filters.sel[key] || []} {open} ontoggle={v => toggle(key, v)} />{/if}
   {/snippet}
-  {#snippet between(label, a, b)}
+  {#snippet between(label, a, b, blank)}
     <div class="range"><strong>{label}</strong>
       <input inputmode="decimal" placeholder="From" aria-label="{label} from" bind:value={app.filters[a]}>
       <input inputmode="decimal" placeholder="To" aria-label="{label} to" bind:value={app.filters[b]}>
+      {#if blank}<label class="blank"><input type="checkbox" aria-label="{label} blank" bind:checked={app.filters[blank]}> Blank (no figure)</label>{/if}
     </div>
   {/snippet}
   <aside>
@@ -133,7 +144,8 @@
       <div class="range"><strong>PIN code</strong><input class="wide" inputmode="numeric" placeholder="Starts with" aria-label="PIN code" bind:value={app.filters.pin}></div>
     </details>
     <h4>Money</h4>
-    {@render between('Revenue (₹ Cr)', 'rev0', 'rev1')}
+    {@render between('Revenue (₹ Cr)', 'rev0', 'rev1', 'revBlank')}
+    {@render between('Equity raised (₹ Cr)', 'eq0', 'eq1', 'eqBlank')}
     {@render between('Paid-up capital (₹ Cr)', 'cap0', 'cap1')}
     <div class="range"><strong>Profit or loss</strong>
       <select class="wide" aria-label="Profit or loss" bind:value={app.filters.result}><option value="">Any</option><option value="profit">Made a profit</option><option value="loss">Made a loss</option></select>
@@ -176,7 +188,13 @@
       <div class="card pop menu fade-in">
         <div class="picks">
           {#each BASE as [k, label]}<label><input type="checkbox" checked={shown.includes(k)} onchange={() => { shown = flip(shown, k); remember() }}> {label}</label>{/each}
-          {#each (app.rev, D.columns.filter(c => c.type !== 'notes')) as c}<label><input type="checkbox" checked={!hidden.includes(c.key)} onchange={() => { hidden = flip(hidden, c.key); remember() }}> {c.label} <span class="badge">team</span></label>{/each}
+          {#each (app.rev, [...D.columns]) as c (c.key)}
+            <div class="team">
+              {#if c.type === 'notes'}<span>{c.label}</span>{:else}<label><input type="checkbox" checked={!hidden.includes(c.key)} onchange={() => { hidden = flip(hidden, c.key); remember() }}> {c.label}</label>{/if}
+              <span class="badge">team</span>
+              {#if app.me.role === 'admin'}<button class="btn danger" aria-label="Delete column {c.label}" onclick={() => dropColumn(c)}>Delete</button>{/if}
+            </div>
+          {/each}
         </div>
         <form onsubmit={addColumn}>
           <h3>Add a team column</h3>
@@ -203,12 +221,12 @@
     <div class="scroll card" bind:this={box} bind:clientHeight={height} bind:clientWidth={room} onscroll={() => top = box.scrollTop}>
       <div class="tr th" style="grid-template-columns:{grid}">
         <div class="name both"><button class:sorted={sortKey === 'name'} onclick={() => sort('name')}>Company{sortKey === 'name' ? (desc ? ' ↓' : ' ↑') : ''}</button><button class:sorted={sortKey === 'cin'} onclick={() => sort('cin')}>CIN{sortKey === 'cin' ? (desc ? ' ↓' : ' ↑') : ''}</button></div>
-        {#each columns as c (c[0])}<button class:sorted={sortKey === c[0]} class:r={['cap', 'revenue', 'profit', 'ebitda'].includes(c[0])} title={c[1]} onclick={() => sort(c[0])}>{c[1]}{sortKey === c[0] ? (desc ? ' ↓' : ' ↑') : ''}</button>{/each}
+        {#each columns as c (c[0])}<button class:sorted={sortKey === c[0]} class:r={['cap', 'revenue', 'profit', 'ebitda', 'equity'].includes(c[0])} title={c[1]} onclick={() => sort(c[0])}>{c[1]}{sortKey === c[0] ? (desc ? ' ↓' : ' ↑') : ''}</button>{/each}
       </div>
       <div class="body" style="height:{result.total * H}px">
         {#each visible as i, n (i)}
           <div class="tr" style="top:{(first + n) * H}px;grid-template-columns:{grid}">
-            <button class="name link" title={D.name[i]} onclick={() => app.profile = { id: D.id[i] }}><span>{(app.rev, D.name[i])}</span><code>{D.cin[i]}</code></button>
+            <button class="name link" title={D.name[i]} onclick={() => openProfile({ id: D.id[i] })}><span>{(app.rev, D.name[i])}</span><code>{D.cin[i]}</code></button>
             {#each columns as c (c[0])}
               {#if c[3]}
                 {#if editing && editing.id === D.id[i] && editing.key === c[3].key}
@@ -224,7 +242,7 @@
                   <button class="editable" title="Click to edit" onclick={() => startEdit(i, c[3])}>{(app.rev, cell(c[0], i)) || '+'}</button>
                 {/if}
               {:else}
-                <div class:r={['cap', 'revenue', 'profit', 'ebitda'].includes(c[0])} title={String((app.rev, cell(c[0], i)))}>{(app.rev, cell(c[0], i))}</div>
+                <div class:r={['cap', 'revenue', 'profit', 'ebitda', 'equity'].includes(c[0])} title={String((app.rev, cell(c[0], i)))}>{(app.rev, cell(c[0], i))}</div>
               {/if}
             {/each}
           </div>
@@ -246,6 +264,7 @@
   .pop{position:absolute;right:0;top:calc(100% + 6px);z-index:5;padding:var(--g);box-shadow:var(--shadow);max-width:100%}
   .menu{display:flex;flex-wrap:wrap;gap:var(--g);max-height:60svh;overflow:hidden auto}
   .picks{display:flex;flex-direction:column;gap:3px;min-width:170px}
+  .team{display:flex;gap:8px;align-items:center}.team .btn{margin-left:auto;padding:1px 8px}
   .menu form{display:flex;flex-direction:column;gap:8px;width:240px}
   .chips button.badge{padding:2px 10px;background:var(--acc);color:#fff}
   .scroll{flex:1;min-height:0;overflow:hidden auto}
@@ -268,6 +287,7 @@
   .r{text-align:right!important;font-variant-numeric:tabular-nums}
   .editable{height:100%;color:inherit;cursor:text}.editable:hover{background:var(--soft)}
   .none{padding:30px;text-align:center}
+  .blank{grid-column:1/-1;display:flex;gap:6px;align-items:center}
   h4{margin:14px 0 2px;padding:0 var(--g);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
   h4:first-child{margin-top:2px}
   summary{cursor:pointer;padding:7px var(--g);color:var(--acc);font-weight:600}

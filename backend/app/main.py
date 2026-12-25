@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 import datetime as dt, io, os, re
 from pathlib import Path
 from fastapi import Body, Depends, FastAPI, HTTPException, Response
@@ -9,7 +10,15 @@ from psycopg.types.json import Jsonb
 from . import auth, data, rules
 from .db import tx, next_version
 
-app = FastAPI(title="C&B Lens", docs_url=None, redoc_url=None, openapi_url=None)
+@asynccontextmanager
+async def upgrade(_):
+    # a database made by an earlier version gets the new columns before the first request
+    with tx() as c:
+        c.execute((Path(__file__).parents[1] / "schema.sql").read_text(encoding="utf-8"))
+    yield
+
+
+app = FastAPI(lifespan=upgrade, title="C&B Lens", docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 TEXT = ["name", "district", "city", "pin", "address", "emails", "status", "entity_type", "website"]
@@ -353,7 +362,7 @@ def link(cod_id: int, body: dict = Body(...), u=Depends(auth.admin)):
 EXPORT = {"name": "Company", "cin": "CIN", "inc": "Incorporated", "entity_type": "Entity type", "status": "Status",
           "district": "District", "city": "City", "pin": "PIN", "sectors": "Sector", "subsectors": "Sub-sector",
           "cap": "Paid-up capital (INR)", "revenue": "Revenue (INR)", "profit": "Net profit (INR)",
-          "ebitda": "EBITDA (INR)", "emails": "Email", "address": "Address", "website": "Website"}
+          "ebitda": "EBITDA (INR)", "equity": "Equity raised (INR)", "emails": "Email", "address": "Address", "website": "Website"}
 
 
 @app.post("/api/export")
