@@ -136,6 +136,12 @@ def compare_company(cid: int, by: str | None = None, tag: str | None = None, dis
         return compare.build(c, company_or_404(c, cid), by, tag, district, similar)
 
 
+@app.get("/api/companies/{cid}/versus/{other}")
+def versus_company(cid: int, other: int, u=Depends(auth.user)):
+    with tx() as c:
+        return compare.versus(company_or_404(c, cid), company_or_404(c, other))
+
+
 @app.get("/api/companies/{cid}")
 def company(cid: int, basis: str | None = None, u=Depends(auth.user)):
     with tx() as c:

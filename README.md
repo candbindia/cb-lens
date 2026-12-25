@@ -90,3 +90,8 @@ If the counts look right, run the same line without `--check`. Each file is opti
 ## Tests
 `tests/` holds the checks used to build this. They expect a throwaway local database on port 5433 and test
 logins, so do not run them against real data.
+
+## Listed IPOs and comparisons
+
+- **IPO → Listed IPOs:** click a row for that listing's card: issue size and P/E against its sector, merchant banker, similar-sized listings, and the company's financials where it is in the database.
+- **Compare with sector** (top of a company profile): the whole sector by default, or its sub-sector. **One company** puts two companies side by side. Esc goes back one step.

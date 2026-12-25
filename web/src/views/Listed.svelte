@@ -1,9 +1,10 @@
 <script>
   import { api } from '../lib/api.js'
-  import { app, toast, openProfile } from '../lib/state.svelte.js'
+  import { app, toast } from '../lib/state.svelte.js'
   import { num } from '../lib/format.js'
   import Facet from '../parts/Facet.svelte'
   import Skeleton from '../parts/Skeleton.svelte'
+  import ListingCard from '../parts/ListingCard.svelte'
 
   const H = 52
   // the file's columns, in the file's order
@@ -56,6 +57,10 @@
   // start from the top whenever the filters or the order change
   $effect(() => { JSON.stringify([f, sort]); if (body) { body.scrollTop = 0; top = 0 } })
 
+  const id = r => r.board + r.sno
+  let card = $derived(rows.find(r => id(r) === app.cards.at(-1)))
+  const openCard = r => app.cards = [id(r)]
+
   const flip = (k, v) => f.sel[k] = f.sel[k].includes(v) ? f.sel[k].filter(x => x !== v) : [...f.sel[k], v]
   function board(b) { f.board = b; if (b === 'Mainboard') f.sel.exchange = [] }   // only SME rows name an exchange
   const by = k => sort = [k, sort[0] === k ? !sort[1] : ['listed_on', 'size', 'pe'].includes(k)]
@@ -94,11 +99,13 @@
       <div class="body" bind:this={body} bind:clientHeight={height} onscroll={e => top = e.currentTarget.scrollTop}>
         <div style="height:{found.rows.length * H}px;position:relative">
           {#each visible as r, i (r.board + r.sno)}
-            <div class="tr line" style="top:{(first + i) * H}px;height:{H}px">
+            <!-- the name is the keyboard way in; a click anywhere on the row does the same -->
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div class="tr line" style="top:{(first + i) * H}px;height:{H}px" onclick={() => openCard(r)}>
               {#each COLS as [k, , c]}
                 <div class="c-{k} {c || ''}">
                   {#if k === 'name'}
-                    <span>{#if r.company_id}<button class="link" title={r.name} onclick={() => openProfile({ id: r.company_id })}>{r.name}</button>{:else}<span title={r.name}>{r.name}</span>{/if}
+                    <span><button class="link" title={r.name}>{r.name}</button>
                       {#if !f.board}<small class="mut">{r.board}</small>{/if}</span>
                   {:else}<span class="two" title={String(show(r, k))}>{show(r, k)}</span>{/if}
                 </div>
@@ -111,6 +118,8 @@
     {/if}
   </div>
 </div>
+
+{#if card}{#key id(card)}<ListingCard r={card} {rows} />{/key}{/if}
 
 <style>
   .layout{display:grid;grid-template-columns:200px minmax(0,1fr);height:calc(100% - 46px);min-height:0}
@@ -127,9 +136,11 @@
   .head button{font-weight:600;overflow:hidden;line-height:1.3}
   .body{flex:1;min-height:0;overflow:hidden auto;scrollbar-gutter:stable}
   .line{position:absolute;left:0;right:0;border-bottom:1px solid var(--line)}
-  .line:hover{background:var(--head)}
-  .two,.c-name>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;line-height:1.35;overflow-wrap:anywhere}
-  .c-name .link{display:inline;text-align:left}
+  .line:hover{background:var(--head);cursor:pointer}
+  .two{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;line-height:1.35;overflow-wrap:anywhere}
+  .c-name>span{display:block;line-height:1.35}
+  .c-name .link{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;text-align:left}
+  .c-name small{display:block}
   /* narrower screens drop the mostly blank columns first */
   @media (max-width:1430px){.c-state,.c-sector,.c-subsector{display:none}.tr{grid-template-columns:40px minmax(0,1.8fr) 96px minmax(0,1fr) minmax(104px,1fr) 100px 68px 72px minmax(128px,1.4fr)}}
   @media (max-width:1180px){.c-sno,.c-exchange,.c-banker{display:none}.tr{grid-template-columns:minmax(0,1.8fr) 96px minmax(0,1fr) minmax(104px,1fr) 100px 68px}}

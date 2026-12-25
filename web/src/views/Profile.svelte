@@ -23,11 +23,11 @@
   const METRICS = [['revenue', 'Revenue'], ['ebitda', 'EBITDA'], ['pat', 'Profit after tax'], ['networth', 'Net worth'], ['nta', 'Net tangible assets'], ['debt', 'Total debt']]
 
   let data = $state.raw(null), tab = $state(target.tab || (target.cod ? 'IPO' : 'Overview'))
-  let editing = $state(false), form = $state({}), base = {}, cin = $state(''), basis = ''
+  let editing = $state(false), form = $state({}), base = {}, cin = $state(''), basis = '', error = $state('')
   let cols = $derived.by(() => { app.rev; return D.columns })
 
   async function fetchIt() {
-    try { data = await api(target.cod ? '/codissia/' + target.cod : '/companies/' + target.id + (basis ? '?basis=' + encodeURIComponent(basis) : '')) } catch (e) { toast(e.message) }
+    try { data = await api(target.cod ? '/codissia/' + target.cod : '/companies/' + target.id + (basis ? '?basis=' + encodeURIComponent(basis) : '')); error = '' } catch (e) { error = e.message; toast(e.message) }
   }
   onMount(fetchIt)
   // follow colleagues' edits, but never under someone's typing
@@ -76,7 +76,8 @@
 <div class="fade-in">
 <button class="shade" aria-label="Close" onclick={closeProfile}></button>
 <aside>
-  {#if !data}<Skeleton tiles={4} rows={10} />
+  {#if !data && error}<p>Could not load this company: {error}</p><div class="row"><button class="btn" onclick={fetchIt}>Try again</button><button class="btn" onclick={closeProfile}>Close</button></div>
+  {:else if !data}<Skeleton tiles={4} rows={10} />
   {:else}
     <div class="top">
       <div style="min-width:0">

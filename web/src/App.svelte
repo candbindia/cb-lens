@@ -44,7 +44,8 @@
       if (((e.ctrlKey || e.metaKey) && e.key === 'k') || (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) { e.preventDefault(); search?.focus() }
       if (e.key === 'Escape') {
         if (app.profile) backProfile()
-        else if (app.view === 'compare') leaveCompare()
+        else if (app.view === 'compare') { if (app.versus) app.versus = null; else leaveCompare() }
+        else if (app.view === 'ipo') app.cards.pop()
       }
     }
     addEventListener('keydown', key)
@@ -66,7 +67,7 @@
         <button class:on={app.view === id} onclick={() => go(id)}><i>{icon}</i>{label}{#if id === 'admin' && app.me.conflicts}<em>{app.me.conflicts}</em>{/if}</button>
       {/if}
     {/each}
-    <button class="out" onclick={leave} title={app.me.email}><i>⏻</i>Sign out</button>
+    <button class="out" onclick={leave} title={app.me.email}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v9M7 6.5a8 8 0 1 0 10 0"/></svg>Sign out</button>
   </nav>
   <div class="shell">
     <header>

@@ -47,7 +47,7 @@ def spread(values, mine, kind):
 
 def build(c, r, by=None, tag=None, district=False, similar=False):
     options = {"sub": r["subsectors"], "sector": r["sectors"]}
-    by = by if options.get(by) else next((k for k in ("sub", "sector") if options[k]), None)
+    by = by if options.get(by) else next((k for k in ("sector", "sub") if options[k]), None)
     base = {"id": r["id"], "name": r["name"], "cin": r["cin"], "district": r["district"], "options": options}
     if not by:
         return {**base, "by": None}
@@ -84,3 +84,10 @@ def build(c, r, by=None, tag=None, district=False, similar=False):
                           "values": [get(row) for _, _, get in MEASURES]}
     return {**base, "by": by, "tag": tag, "companies": len(peers), "has_revenue": bool(rev),
             "measures": measures, "close": [column(p) for p in with_rev[:5]], "mine": column(r)}
+
+
+def versus(a, b):
+    """Two companies, the same measures for each."""
+    one = lambda r: {"id": r["id"], "name": r["name"], "district": r["district"], "status": r["status"],
+                     "sectors": r["sectors"], "values": [get(r) for _, _, get in MEASURES]}
+    return {"mine": one(a), "other": one(b)}
