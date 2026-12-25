@@ -26,7 +26,7 @@
   <h2>Admin</h2>
   <Upload onloaded={load} />
   {#if data}
-    <div class="card pad">
+    <div class="card pad people">
       <h3>People</h3>
       <table class="plain"><thead><tr><th>Email</th><th>Name</th><th>Role</th><th>Can export</th><th>Active</th></tr></thead><tbody>
         {#each data.users as u (u.email)}
@@ -77,7 +77,8 @@
 </div>
 
 <style>
-  .wrap{padding:var(--g);display:flex;flex-direction:column;gap:12px;max-width:1100px}
-  form{margin-top:10px}.line{padding:3px 0}td select,td button{max-width:100%}td.row{gap:4px}.opts{flex:1}
+  .wrap{padding:20px var(--page) 36px;display:flex;flex-direction:column;gap:30px;max-width:1160px}
+  form{margin-top:12px}form.row input{flex:1 1 150px}.line{padding:3px 0}td select,td button{max-width:100%}td.row{gap:6px}.opts{flex:1}
   .th{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:8px;margin-bottom:10px}.th label{display:flex;justify-content:space-between;gap:8px;align-items:center}.th input{width:100px}
+  @media (max-width:600px){.people tr>:nth-child(2){display:none}.people tr>:first-child{width:38%}td select{padding:4px 2px}table :global(th),table :global(td){padding-right:6px!important}.wrap :global(table.plain){font-stretch:88%}}
 </style>

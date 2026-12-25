@@ -33,7 +33,7 @@ with sync_playwright() as p:
     a.locator("aside section", has_text="Status").first.locator("button.head").click()
     a.get_by_role("checkbox", name="Active").first.check()
     a.get_by_label("Revenue (₹ Cr) from").fill("10")
-    got = count(a); print("Coimbatore active rev>=10", got, a.inner_text(".ms"))
+    got = count(a); print("Coimbatore active rev>=10", got, a.get_attribute('.count','data-ms'))
     open("/tmp/s/ui_count", "w").write(str(got))
     a.screenshot(path="/tmp/s/list.png")
     check("member cannot export", m.locator("button:has-text('Export')").is_disabled())
@@ -103,7 +103,7 @@ with sync_playwright() as p:
     a.get_by_label("Export for member@cbci.test").uncheck(); a.wait_for_timeout(500)
     check("no script errors", not a.errors and not m.errors, a.errors + m.errors)
     # sign out wipes the stored list
-    m.click("nav button:has-text('Sign out')"); m.wait_for_selector("input[type=password]"); m.wait_for_timeout(500)
+    m.click("header button:has-text('Sign out')"); m.wait_for_selector("input[type=password]"); m.wait_for_timeout(500)
     n = m.evaluate("() => new Promise(ok => { const r = indexedDB.open('cbci'); r.onsuccess = () => { const q = r.result.transaction('kv').objectStore('kv').count(); q.onsuccess = () => ok(q.result) } })")
     check("sign out clears the browser copy", n == 0, n)
     b.close()

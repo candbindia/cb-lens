@@ -51,7 +51,7 @@
     addEventListener('keydown', key)
     return () => { clearInterval(t); removeEventListener('keydown', key) }
   })
-  const nav = [['home', 'Home', '⌂'], ['companies', 'Companies', '▤'], ['insights', 'Insights', '▥'], ['ipo', 'IPO', '◎'], ['admin', 'Admin', '⚙']]
+  const nav = [['home', 'Home'], ['companies', 'Companies'], ['insights', 'Insights'], ['ipo', 'IPO'], ['admin', 'Admin']]
 </script>
 
 {#if !authed}
@@ -60,28 +60,27 @@
   {#if error}<p class="loading">{error} <button class="btn" onclick={start}>Try again</button> <button class="btn" onclick={leave}>Sign out</button></p>
   {:else}<Skeleton tiles={4} rows={12} />{/if}
 {:else}
-  <nav>
-    <div class="logo">C&amp;B</div>
-    {#each nav as [id, label, icon]}
-      {#if id !== 'admin' || app.me.role === 'admin'}
-        <button class:on={app.view === id} onclick={() => go(id)}><i>{icon}</i>{label}{#if id === 'admin' && app.me.conflicts}<em>{app.me.conflicts}</em>{/if}</button>
-      {/if}
-    {/each}
-    <button class="out" onclick={leave} title={app.me.email}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v9M7 6.5a8 8 0 1 0 10 0"/></svg>Sign out</button>
-  </nav>
   <div class="shell">
     <header>
-      <b>C&amp;B Lens</b>
-      <input bind:this={search} type="search" placeholder="Search company name or CIN  (Ctrl + K or /)" bind:value={app.filters.q}
+      <b class="brand">C&amp;B Lens</b>
+      <nav>
+        {#each nav as [id, label]}
+          {#if id !== 'admin' || app.me.role === 'admin'}
+            <button class:on={app.view === id} aria-current={app.view === id ? 'page' : undefined} onclick={() => go(id)}>{label}{#if id === 'admin' && app.me.conflicts}<em title="Differences to review">{app.me.conflicts}</em>{/if}</button>
+          {/if}
+        {/each}
+      </nav>
+      <input bind:this={search} type="search" placeholder="Search company name or CIN (Ctrl + K)" aria-label="Search company name or CIN" bind:value={app.filters.q}
         oninput={() => { if (app.view !== 'companies' && app.view !== 'insights') app.view = 'companies' }}>
-      <span class="who">{app.me.name || app.me.email}</span>
+      <span class="who" title={app.me.email}>{app.me.name || app.me.email}</span>
+      <button class="out" onclick={leave}>Sign out</button>
     </header>
-    <main>
+    <main class:fill={app.view === 'ipo' && app.ipoTab === 'listed'}>
       {#if app.view === 'home'}<Home />
       {:else if app.view === 'companies'}<Companies />
       {:else if app.view === 'insights'}<Insights />
       {:else if app.view === 'ipo'}
-        <div class="subnav">{#each [['pipeline', 'Pipeline'], ['listed', 'Listed IPOs']] as [k, l]}<button class="btn" class:primary={app.ipoTab === k} aria-pressed={app.ipoTab === k} onclick={() => app.ipoTab = k}>{l}</button>{/each}</div>
+        <div class="subnav">{#each [['pipeline', 'Pipeline'], ['listed', 'Listed IPOs']] as [k, l]}<button aria-pressed={app.ipoTab === k} onclick={() => app.ipoTab = k}>{l}</button>{/each}</div>
         {#if app.ipoTab === 'listed'}<Listed />{:else}<Ipo />{/if}
       {:else if app.view === 'compare'}{#key app.compare}<Compare />{/key}
       {:else}<Admin />{/if}
@@ -93,19 +92,23 @@
 
 <style>
   .loading{text-align:center;margin-top:30svh;color:var(--mut)}
-  nav{position:fixed;inset:0 auto auto 0;height:100svh;overflow:hidden auto;width:76px;background:linear-gradient(to bottom,var(--strong),var(--rail) 45%);color:oklch(90% .03 var(--h));display:flex;flex-direction:column;align-items:center;padding-top:10px;gap:4px}
-  nav button{width:100%;padding:9px 0;display:flex;flex-direction:column;align-items:center;font-size:12px;font-weight:600;position:relative}
-  nav :focus-visible,header :focus-visible{outline-color:#fff;outline-offset:-2px}
-  nav i{font-style:normal;font-size:20px;line-height:1.2}
-  nav button.on{background:var(--card);color:var(--strong)}
-  nav em{position:absolute;top:4px;right:14px;background:var(--light);color:var(--ink);border-radius:9px;padding:0 5px;font-style:normal}
-  .logo{font-weight:800;color:#fff;font-size:17px;margin-bottom:10px}.out{margin-top:auto;margin-bottom:8px}
-  .shell{margin-left:76px;height:100svh;display:flex;flex-direction:column}
-  header{background:var(--rail);color:#fff;display:flex;gap:var(--g);align-items:center;padding:9px var(--g);white-space:nowrap}
-  header input{color:var(--ink);flex:1;width:0;max-width:720px;padding:9px 12px;border-radius:9px}
-  .who{margin-left:auto;color:oklch(90% .03 var(--h));overflow:hidden;text-overflow:ellipsis}
-  @media (max-width:800px){header b,.who{display:none}}
-  .subnav{display:flex;gap:8px;align-items:center;height:46px;padding:0 var(--g)}
+  .shell{height:100svh;display:flex;flex-direction:column}
+  header{background:var(--strong);color:#fff;display:flex;gap:0 24px;align-items:center;padding:0 var(--page);min-height:52px}
+  header :focus-visible{outline-color:#fff}
+  .brand{font-size:20px;font-weight:700;font-stretch:110%;white-space:nowrap}
+  nav{display:flex;gap:22px;align-self:stretch}
+  nav button{font-weight:550;color:oklch(90% .025 var(--h));border-bottom:3px solid transparent;border-top:3px solid transparent}
+  nav button:hover{color:#fff}nav button.on{color:#fff;font-weight:650;border-bottom-color:#fff}
+  nav em{font-style:normal;font-size:13px;font-weight:650;background:#fff;color:var(--strong);border-radius:3px;padding:0 5px;margin-left:6px}
+  header input{color:var(--ink);flex:1;width:0;max-width:520px;margin-left:auto;padding:7px 11px;border-color:transparent}
+  .who{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .out{font-weight:600}.out:hover{text-decoration:underline;text-underline-offset:3px}
+  @media (max-width:1100px){.who{display:none}}
+  @media (max-width:800px){header{flex-wrap:wrap;gap:0 14px;padding-top:8px;padding-bottom:10px}.out{margin-left:auto}.brand{order:0}.out{order:1}nav{order:2;width:100%;justify-content:space-between;gap:8px;height:42px}header input{order:3;margin-top:8px;width:100%;flex:none;max-width:none}}
+  .subnav{display:flex;gap:24px;padding:10px var(--page) 0}
+  .subnav button{font-size:17px;font-weight:600;color:var(--mut);padding:3px 0 5px;border-bottom:3px solid transparent}
+  .subnav button:hover{color:var(--ink)}.subnav [aria-pressed=true]{color:var(--ink);border-color:var(--acc)}
   main{flex:1;min-height:0;overflow:hidden auto}
-  .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px var(--g);border-radius:8px;z-index:50;width:max-content;max-width:90vw;box-shadow:var(--shadow)}
+  main.fill{display:flex;flex-direction:column;overflow:hidden}
+  .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px var(--g);border-radius:4px;z-index:50;width:max-content;max-width:90vw;box-shadow:var(--shadow)}
 </style>

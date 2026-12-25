@@ -51,7 +51,7 @@
   {#if working}<p role="status">{working}</p>{/if}
   {#if error}<p class="problem" role="alert">{error}</p>{/if}
   {#if found}
-    <h4>{found.label}: {found.filename}</h4>
+    <h3 class="file">{found.label}: {found.filename}</h3>
     <table class="plain"><thead><tr><th>What</th><th class="r">Now</th><th class="r">After loading</th></tr></thead><tbody>
       {#each found.counts as c}<tr><td>{c.what}</td><td class="r">{num(c.before)}</td><td class="r" class:less={c.after < c.before}>{num(c.after)}</td></tr>{/each}
     </tbody></table>
@@ -83,7 +83,7 @@
 </div>
 
 <style>
-  input[type=file]{max-width:100%}h4{margin:14px 0 6px}ul{padding-left:18px}
+  input[type=file]{max-width:100%;border:0;padding:0}.file{margin:16px 0 6px}p{max-width:80ch}ul{padding-left:18px}
   .problem{color:var(--strong);font-weight:600}.less{font-weight:700;color:var(--strong)}
-  summary{cursor:pointer;color:var(--acc);font-weight:600;margin-top:10px}td{overflow-wrap:anywhere}
+  summary{color:var(--acc);margin-top:12px}td{overflow-wrap:anywhere}
 </style>

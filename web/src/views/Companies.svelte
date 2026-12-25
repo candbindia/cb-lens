@@ -6,10 +6,10 @@
   import { money, date, num, pct } from '../lib/format.js'
   import Facet from '../parts/Facet.svelte'
 
-  const H = 46, NAME = 270
+  const H = 48, NAME = 288
   // third value: the narrowest the column may get, in px. The CIN sits under the company name.
-  const BASE = [['district', 'District', 108], ['city', 'City', 100], ['status', 'Status', 92], ['entity_type', 'Type', 130],
-    ['sectors', 'Sector', 130], ['subsectors', 'Sub-sector', 130], ['inc', 'Incorporated', 100], ['cap', 'Paid-up capital', 112],
+  const BASE = [['district', 'District', 108], ['city', 'City', 100], ['status', 'Status', 84], ['entity_type', 'Type', 130],
+    ['sectors', 'Sector', 130], ['subsectors', 'Sub-sector', 130], ['inc', 'Incorporated', 108], ['cap', 'Paid-up capital', 126],
     ['revenue', 'Revenue', 92], ['profit', 'Net profit', 104], ['ebitda', 'EBITDA', 92], ['equity', 'Equity raised', 112], ['ipo', 'IPO verdict', 130], ['screen', 'Rough screen', 112]]
   const DEFAULT = ['district', 'status', 'sectors', 'inc', 'cap', 'revenue', 'profit']
   const stored = () => { try { return JSON.parse(localStorage.getItem('cbci-cols')) } catch { return null } }
@@ -61,6 +61,24 @@
   let first = $derived(Math.max(0, Math.floor(top / H) - 5))
   let visible = $derived.by(() => { app.rev; return Array.from(result.rows.subarray(first, first + Math.ceil(height / H) + 12)) })
   let chips = $derived(Object.entries(app.filters.sel).flatMap(([k, v]) => v.map(x => ({ k, x }))))
+  // every filter that is on shows as a label that removes it, so nothing narrows the list unseen
+  let limits = $derived.by(() => {
+    app.rev
+    const f = app.filters, out = [], span = (a, b) => a && b ? (a === b ? a : `${a} to ${b}`) : a ? `from ${a}` : `up to ${b}`
+    const add = (label, a, b, blank) => {
+      const said = [f[a] || f[b] ? span(f[a], f[b]) : '', blank && f[blank] ? 'blank' : ''].filter(Boolean).join(' or ')
+      if (said) out.push({ text: `${label} ${said}`, clear: () => { f[a] = ''; f[b] = ''; if (blank) f[blank] = false } })
+    }
+    add('Incorporated', 'y0', 'y1'); add('Revenue ₹ Cr', 'rev0', 'rev1', 'revBlank'); add('Equity raised ₹ Cr', 'eq0', 'eq1', 'eqBlank'); add('Paid-up capital ₹ Cr', 'cap0', 'cap1')
+    if (f.pin) out.push({ text: `PIN code ${f.pin}`, clear: () => f.pin = '' })
+    if (f.result) out.push({ text: f.result === 'profit' ? 'Made a profit' : 'Made a loss', clear: () => f.result = '' })
+    if (f.q.trim()) out.push({ text: `“${f.q.trim()}”`, clear: () => f.q = '' })
+    for (const [k, r] of Object.entries(f.range)) {
+      const c = D.columns.find(x => x.key === k)
+      if (c && (r.text || r.from || r.to)) out.push({ text: `${c.label} ${r.text ? `contains “${r.text}”` : span(r.from, r.to)}`, clear: () => delete f.range[k] })
+    }
+    return out
+  })
   let ranged = $derived.by(() => { app.rev; return D.columns.filter(c => ['text', 'number', 'date'].includes(c.type)) })
 
   function cell(k, i) {
@@ -169,23 +187,22 @@
   <section class="main">
     <div class="tools">
     <div class="row bar">
-      <span class="count"><b>{num(result.total)}</b> companies</span>
-      <span class="mut ms">filtered in {result.ms < 1 ? '<1' : Math.round(result.ms)} ms</span>
+      <h2 class="count" data-ms={Math.round(result.ms)}><b>{num(result.total)}</b> {result.total === 1 ? 'company' : 'companies'}</h2>
       <span class="grow"></span>
-      {#if wanted.length > columns.length}<span class="badge warn" title="Widen the window or untick some under Columns">{wanted.length - columns.length} columns don't fit</span>{/if}
+      {#if wanted.length > columns.length}<span class="mut" title="Widen the window or untick some under Columns">{wanted.length - columns.length} more {wanted.length - columns.length === 1 ? 'column needs' : 'columns need'} a wider window</span>{/if}
       <button class="btn" onclick={() => { saving = !saving; menu = false }}>Save view</button>
       <button class="btn" onclick={() => { menu = !menu; saving = false }}>Columns</button>
       <button class="btn" disabled={!app.me.can_export || !result.total} title={app.me.can_export ? '' : 'Ask your Admin to switch export on'} onclick={download}>Export to Excel</button>
     </div>
     {#if saving}
-      <form class="card pop row fade-in" onsubmit={saveView}>
+      <form class="pop row fade-in" onsubmit={saveView}>
         <input placeholder="Name this view" bind:value={viewName} required>
         <label class="row"><input type="checkbox" bind:checked={viewShared}> Share with the team</label>
         <button class="btn primary">Save</button>
       </form>
     {/if}
     {#if menu}
-      <div class="card pop menu fade-in">
+      <div class="pop menu fade-in">
         <div class="picks">
           {#each BASE as [k, label]}<label><input type="checkbox" checked={shown.includes(k)} onchange={() => { shown = flip(shown, k); remember() }}> {label}</label>{/each}
           {#each (app.rev, [...D.columns]) as c (c.key)}
@@ -206,9 +223,10 @@
       </div>
     {/if}
     </div>
-    {#if chips.length || app.filters.q}
+    {#if chips.length || limits.length}
       <div class="row chips">
         {#each chips as c (c.k + c.x)}<button class="badge" onclick={() => toggle(c.k, c.x)}>{c.x === BLANK ? 'blank' : c.x} ×</button>{/each}
+        {#each limits as l (l.text)}<button class="badge" aria-label="Remove filter {l.text}" onclick={l.clear}>{l.text} ×</button>{/each}
         <button class="link" onclick={() => app.filters = blankFilters()}>Clear all</button>
       </div>
     {/if}
@@ -218,7 +236,7 @@
       <span><b>{pct(overview.profitable)}</b> of {num(overview.known)} with a figure made a profit</span>
       <button class="link" onclick={() => go('insights')}>See charts</button>
     </div>
-    <div class="scroll card" bind:this={box} bind:clientHeight={height} bind:clientWidth={room} onscroll={() => top = box.scrollTop}>
+    <div class="scroll" bind:this={box} bind:clientHeight={height} bind:clientWidth={room} onscroll={() => top = box.scrollTop}>
       <div class="tr th" style="grid-template-columns:{grid}">
         <div class="name both"><button class:sorted={sortKey === 'name'} onclick={() => sort('name')}>Company{sortKey === 'name' ? (desc ? ' ↓' : ' ↑') : ''}</button><button class:sorted={sortKey === 'cin'} onclick={() => sort('cin')}>CIN{sortKey === 'cin' ? (desc ? ' ↓' : ' ↑') : ''}</button></div>
         {#each columns as c (c[0])}<button class:sorted={sortKey === c[0]} class:r={['cap', 'revenue', 'profit', 'ebitda', 'equity'].includes(c[0])} title={c[1]} onclick={() => sort(c[0])}>{c[1]}{sortKey === c[0] ? (desc ? ' ↓' : ' ↑') : ''}</button>{/each}
@@ -242,55 +260,57 @@
                   <button class="editable" title="Click to edit" onclick={() => startEdit(i, c[3])}>{(app.rev, cell(c[0], i)) || '+'}</button>
                 {/if}
               {:else}
-                <div class:r={['cap', 'revenue', 'profit', 'ebitda', 'equity'].includes(c[0])} title={String((app.rev, cell(c[0], i)))}>{(app.rev, cell(c[0], i))}</div>
+                <div class:r={['cap', 'revenue', 'profit', 'ebitda', 'equity'].includes(c[0])} class:none={(app.rev, cell(c[0], i)) === 'n/a'} title={String((app.rev, cell(c[0], i)))}>{(app.rev, cell(c[0], i))}</div>
               {/if}
             {/each}
           </div>
         {/each}
       </div>
-      {#if !result.total}<p class="mut none">No companies match these filters.</p>{/if}
+      {#if !result.total}<p class="mut empty">No companies match these filters.</p>{/if}
     </div>
   </section>
 </div>
 
 <style>
-  .layout{display:grid;grid-template-columns:232px minmax(0,1fr);grid-template-rows:minmax(0,1fr);height:100%}
-  aside{overflow:hidden auto;background:var(--card);border-right:1px solid var(--line);min-height:0;padding:8px 0}
-  .range{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;padding:8px var(--g)}
-  .range strong,.wide{grid-column:1/-1}
-  .main{display:flex;flex-direction:column;min-width:0;min-height:0;padding:12px var(--g) var(--g);gap:8px;position:relative}
-  .count b{font-size:19px}.grow{flex:1}
+  .layout{display:grid;grid-template-columns:240px minmax(0,1fr);grid-template-rows:minmax(0,1fr);height:100%}
+  aside{overflow:hidden auto;background:var(--panel);min-height:0;padding:14px 0 24px}
+  .range{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;padding:7px 20px 7px var(--page)}
+  .range strong,.wide{grid-column:1/-1}.range strong{font-weight:550}
+  .main{display:flex;flex-direction:column;min-width:0;min-height:0;padding:16px var(--page) 0 24px;gap:8px;position:relative}
+  .count b{font-weight:inherit}.grow{flex:1}
   .tools{position:relative}
-  .pop{position:absolute;right:0;top:calc(100% + 6px);z-index:5;padding:var(--g);box-shadow:var(--shadow);max-width:100%}
-  .menu{display:flex;flex-wrap:wrap;gap:var(--g);max-height:60svh;overflow:hidden auto}
-  .picks{display:flex;flex-direction:column;gap:3px;min-width:170px}
+  .pop{position:absolute;right:0;top:calc(100% + 6px);z-index:5;padding:var(--g);background:var(--card);border-radius:6px;box-shadow:var(--shadow);max-width:100%}
+  .menu{display:flex;flex-wrap:wrap;gap:28px;max-height:60svh;overflow:hidden auto}
+  .picks{display:flex;flex-direction:column;gap:5px;min-width:180px}.picks label{display:flex;gap:8px;align-items:center}
   .team{display:flex;gap:8px;align-items:center}.team .btn{margin-left:auto;padding:1px 8px}
-  .menu form{display:flex;flex-direction:column;gap:8px;width:240px}
-  .chips button.badge{padding:2px 10px;background:var(--acc);color:#fff}
+  .menu form{display:flex;flex-direction:column;align-items:stretch;gap:8px;width:240px}
+  .chips button.badge{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:14px;padding:3px 9px;background:var(--acc);color:#fff}.chips button.badge:hover{background:var(--strong)}
   .scroll{flex:1;min-height:0;overflow:hidden auto}
-  .tr{display:grid;height:46px;align-items:center;border-bottom:1px solid var(--line)}
+  .tr{display:grid;height:48px;align-items:center;border-bottom:1px solid var(--line)}
   .tr>*{padding:0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;min-width:0}
-  .tr>:first-child{padding-left:var(--g)}
+  .tr>:first-child{padding-left:0}
   .tr button:focus-visible,.tr>button:focus-visible{outline-offset:-2px}
   .tr input,.tr select{width:100%;padding:3px 5px}
-  .th{position:sticky;top:0;z-index:2;background:var(--head);color:var(--mut);font-weight:600;height:38px}
+  .th{position:sticky;top:0;z-index:2;background:var(--card);color:var(--mut);font-weight:600;height:38px;border-bottom:2px solid var(--strong)}
   /* rows soften as they pass under the header */
-  .th::after{content:"";position:absolute;left:0;right:0;top:100%;height:12px;pointer-events:none;--fade:oklch(45% .09 var(--h) / .14);background:linear-gradient(to bottom,var(--fade) var(--ease),transparent)}
-  .th .sorted{color:var(--strong);background:var(--soft);height:100%;box-shadow:inset 0 -3px var(--acc)}
-  .both{display:flex;gap:12px;align-items:center;height:100%}
-  .name{display:flex;flex-direction:column;justify-content:center;line-height:1.3}
+  .th::after{content:"";position:absolute;left:0;right:0;top:calc(100% + 2px);height:10px;pointer-events:none;--fade:oklch(33% .06 var(--h) / .12);background:linear-gradient(to bottom,var(--fade) var(--ease),transparent)}
+  .th button{font-weight:600}.th button:hover,.th .sorted{color:var(--ink)}
+  .both{display:flex;gap:14px;align-items:center;height:100%}
+  .name{display:flex;flex-direction:column;justify-content:center;line-height:1.25}
   .both.name{flex-direction:row;justify-content:flex-start}
   .name span,.name code{overflow:hidden;text-overflow:ellipsis;max-width:100%}
-  .name code{font-size:12px;font-weight:500;color:var(--mut)}
+  button.name{color:var(--ink);font-weight:600;font-stretch:92%}button.name:hover{text-decoration:none}button.name:hover span{color:var(--acc);text-decoration:underline;text-underline-offset:3px}
+  .name code{font-size:13px;font-weight:500;color:var(--mut);font-stretch:100%}
   .body{position:relative}.body .tr{position:absolute;left:0;right:0}
-  .body .tr:hover{background:var(--head)}
-  .r{text-align:right!important;font-variant-numeric:tabular-nums}
+  .body .tr:hover{background:var(--head);box-shadow:-8px 0 var(--head)}
+  .r{text-align:right!important}
+  .none{color:oklch(62% .02 var(--h))}
   .editable{height:100%;color:inherit;cursor:text}.editable:hover{background:var(--soft)}
-  .none{padding:30px;text-align:center}
-  .blank{grid-column:1/-1;display:flex;gap:6px;align-items:center}
-  h4{margin:14px 0 2px;padding:0 var(--g);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
-  h4:first-child{margin-top:2px}
-  summary{cursor:pointer;padding:7px var(--g);color:var(--acc);font-weight:600}
-  .summary{gap:4px 24px;color:var(--mut)}.summary b{color:var(--ink)}
-  @media (max-width:800px){.layout{grid-template-columns:minmax(0,1fr);grid-template-rows:30svh minmax(0,1fr)}aside{border-right:0;border-bottom:1px solid var(--line)}}
+  .empty{padding:30px 0}
+  .blank{grid-column:1/-1;display:flex;gap:8px;align-items:center}
+  h4{margin:22px 0 3px;padding:0 20px 0 var(--page);font-size:17px;font-weight:680}
+  h4:first-child{margin-top:0}
+  summary{padding:7px 20px 7px var(--page);color:var(--acc);justify-content:space-between}
+  .summary{gap:4px 28px;color:var(--mut)}.summary b{color:var(--ink)}
+  @media (max-width:800px){.layout{grid-template-columns:minmax(0,1fr);grid-template-rows:30svh minmax(0,1fr)}.main{padding-left:var(--page)}}
 </style>

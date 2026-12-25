@@ -40,10 +40,10 @@
     <div class="row" style="flex:none;flex-wrap:nowrap">{#if app.cards.length > 1}<button class="btn" title="Esc" onclick={() => app.cards.pop()}>‹ Back</button>{/if}<button class="btn" onclick={close}>Close</button></div>
   </div>
   <div class="content">
-    <div class="tiles">
+    <div class="tiles panel">
       {#each [['size', 'IPO size', cr], ['pe', 'P/E ratio', n1]] as [k, label, show]}
         {@const s = stats(k)}
-        <section class="card pad">
+        <section>
           <span class="mut">{label}</span><b class="big">{show(r[k])}</b>
           {#if s.n >= 5 && s.mid !== null}
             {#each [['a', 'This IPO', r[k]], ['b', 'Median', s.mid]] as [c, l, v]}
@@ -59,18 +59,18 @@
     <h3>About the listing</h3>
     <dl>
       {#each [['Apollo sector', r.industry], ['Sector', r.sector], ['Sub sector', r.subsector], ['Location', r.location], ['State', r.state], ['Merchant banker', r.banker]] as [l, v]}
-        <dt>{l}</dt><dd>{v || 'n/a'}{#if l === 'Merchant banker' && banked > 0}<span class="mut">{' · '}{num(banked)} other listing{banked === 1 ? '' : 's'} in this file</span>{/if}</dd>
+        <dt>{l}</dt><dd>{v || 'n/a'}{#if l === 'Merchant banker' && banked > 0}<span class="mut">, {num(banked)} other listing{banked === 1 ? '' : 's'} in this file</span>{/if}</dd>
       {/each}
     </dl>
 
     <h3>Company record</h3>
-    {#if !r.company_id}<p class="card pad mut">This listing isn't linked to a company in the database, so there are no financials for it.</p>
-    {:else if error}<p class="card pad">Could not load the company: {error}</p>
+    {#if !r.company_id}<p class="mut">This listing isn't linked to a company in the database, so there are no financials for it.</p>
+    {:else if error}<p>Could not load the company: {error}</p>
     {:else if !company}<p class="mut">Loading…</p>
     {:else}
       <div class="keys">
         {#each [['Revenue', money(company.revenue)], ['Net profit', money(company.profit)], ['EBITDA', money(company.ebitda)], ['Employees', company.employees ? num(company.employees) : 'n/a']] as [l, v]}
-          <div class="card"><span class="mut">{l}</span><b>{v}</b></div>
+          <div><span class="mut">{l}</span><b>{v}</b></div>
         {/each}
       </div>
       <div class="row"><button class="btn primary" onclick={() => openProfile({ id: company.id })}>Open full profile</button>
@@ -79,8 +79,8 @@
 
     {#if near.length}
       <h3>Similar-sized listings in this sector</h3>
-      <div class="card near">
-        {#each near as x (id(x))}<button onclick={() => go(x)}><span>{x.name}</span><span class="mut">{cr(x.size)} · {x.listed_on?.slice(0, 4) ?? 'n/a'}</span></button>{/each}
+      <div class="near">
+        {#each near as x (id(x))}<button onclick={() => go(x)}><span>{x.name}</span><span class="mut">{cr(x.size)}, {x.listed_on?.slice(0, 4) ?? 'n/a'}</span></button>{/each}
       </div>
     {/if}
   </div>
@@ -89,20 +89,20 @@
 
 <style>
   .shade{position:fixed;inset:0;height:100svh;z-index:15;--fade:oklch(25% .07 var(--h) / .55);background:linear-gradient(to left,var(--fade) var(--ease),oklch(25% .07 var(--h) / .12))}
-  aside{position:fixed;inset:0 0 auto auto;height:100svh;width:min(640px,94vw);background:var(--bg);z-index:16;display:flex;flex-direction:column;box-shadow:var(--shadow)}
-  .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:14px var(--g);background:var(--card);border-bottom:1px solid var(--line);overflow-wrap:anywhere}
-  h2,h3,p{margin:0}h3{margin-top:6px}
-  .content{overflow:hidden auto;padding:14px var(--g);display:flex;flex-direction:column;gap:10px}.content>*{flex-shrink:0;min-width:0}
-  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px}
-  .big{display:block;font-size:21px}
+  aside{position:fixed;inset:0 0 auto auto;height:100svh;width:min(640px,94vw);background:var(--card);z-index:16;display:flex;flex-direction:column;box-shadow:var(--shadow)}
+  .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:18px 24px 12px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+  h2,h3,p{margin:0}h3{margin-top:12px}
+  .content{overflow:hidden auto;padding:16px 24px 28px;display:flex;flex-direction:column;gap:8px}.content>*{flex-shrink:0;min-width:0}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px 32px}
+  .big{display:block;font-size:25px;line-height:1.25}
   .line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;margin-top:8px}
-  .track{grid-column:1/-1;height:8px;background:var(--head);border-radius:4px;overflow:hidden}.track i{display:block;height:100%;border-radius:4px}
-  i.a{background:var(--strong)}i.b{background:oklch(82% .06 var(--h))}
+  .track{grid-column:1/-1;height:8px;background:var(--soft)}.track i{display:block;height:100%}
+  i.a{background:var(--strong)}i.b{background:var(--mid)}
   .tiles p{margin-top:8px}
-  dl{display:grid;grid-template-columns:minmax(0,140px) minmax(0,1fr);margin:0;background:var(--card);border-radius:8px}
-  dt,dd{margin:0;padding:6px var(--g);border-bottom:1px solid var(--line);min-width:0;overflow-wrap:anywhere}dt{color:var(--mut)}
+  dl{display:grid;grid-template-columns:minmax(0,140px) minmax(0,1fr);margin:0}
+  dt,dd{margin:0;padding:4px 12px 4px 0;min-width:0;overflow-wrap:anywhere}dt{color:var(--mut)}
   .keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}
-  .keys div{display:flex;flex-direction:column;padding:8px 12px;min-width:0}.keys b{font-size:17px;overflow-wrap:anywhere}
-  .near button{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;width:100%;padding:8px var(--g);text-align:left;white-space:normal}
+  .keys div{display:flex;flex-direction:column;min-width:0}.keys b{font-size:19px;overflow-wrap:anywhere}
+  .near button{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;width:calc(100% + 16px);margin:0 -8px;padding:6px 8px;border-radius:4px;font-weight:550;text-align:left;white-space:normal}
   .near button:hover{background:var(--head)}
 </style>

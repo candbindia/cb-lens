@@ -32,7 +32,9 @@ def spread(values, mine, kind):
     unit = {"money": 1e5, "count": 1}.get(kind)
     there = (lambda x: math.asinh(x / unit)) if unit else (lambda x: x)
     back = (lambda y: math.sinh(y) * unit) if unit else (lambda y: y)
-    low, high = quantile(values, 0.02), quantile(values, 0.98)   # a few extremes must not flatten the rest
+    # a few extremes must not flatten the rest; margins have far wilder ones, such as -2,000%
+    cut = 0.1 if kind == "pct" else 0.02
+    low, high = quantile(values, cut), quantile(values, 1 - cut)
     a, b = there(low), there(high)
     if b <= a:
         return None

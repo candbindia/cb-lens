@@ -74,7 +74,7 @@
       {#if active}<button class="link" onclick={() => f = blank()}>Clear all</button>{/if}</div>
     {#each facets as x (x.k)}
       {#if x.k !== 'exchange' || f.board !== 'Mainboard'}
-        <Facet label={x.label} values={x.values} counts={x.counts} selected={f.sel[x.k]} ontoggle={v => flip(x.k, v)} open={x.k === 'year'} />
+        <Facet label={x.label} values={x.values} counts={x.counts} selected={f.sel[x.k]} ontoggle={v => flip(x.k, v)} open={x.k === 'year'} newest={x.k === 'year'} />
       {/if}
     {/each}
     {#each [['IPO size (Cr)', 'size0', 'size1'], ['P/E ratio', 'pe0', 'pe1']] as [label, a, b]}
@@ -86,7 +86,7 @@
 
   <div class="main">
     <div class="bar">
-      <div class="seg" role="group" aria-label="Board">{#each [['', 'All'], ['SME', 'SME'], ['Mainboard', 'Mainboard']] as [v, l]}<button class="btn" class:primary={f.board === v} aria-pressed={f.board === v} onclick={() => board(v)}>{l}</button>{/each}</div>
+      <div class="seg" role="group" aria-label="Board">{#each [['', 'All'], ['SME', 'SME'], ['Mainboard', 'Mainboard']] as [v, l]}<button aria-pressed={f.board === v} onclick={() => board(v)}>{l}</button>{/each}</div>
       <span><b class="count">{num(found.rows.length)}</b> listings</span>
       <span><b>₹{total.toLocaleString('en-IN', { maximumFractionDigits: 0 })} Cr</b> total issue size</span>
       <span title="Listings with a P/E of zero or below are left out"><b>{median === null ? 'n/a' : median.toLocaleString('en-IN', { maximumFractionDigits: 1 })}</b> median P/E</span>
@@ -94,7 +94,7 @@
     {#if !loaded}<Skeleton tiles={0} rows={10} />
     {:else if !rows.length}<p class="card pad">No listings loaded yet. Load the IPO file and they appear here.</p>
     {:else}
-    <div class="card table">
+    <div class="table">
       <div class="tr head">{#each COLS as [k, l, c]}<button class="c-{k} {c || ''}" onclick={() => by(k)}>{l}{sort[0] === k ? (sort[1] ? ' ↓' : ' ↑') : ''}</button>{/each}</div>
       <div class="body" bind:this={body} bind:clientHeight={height} onscroll={e => top = e.currentTarget.scrollTop}>
         <div style="height:{found.rows.length * H}px;position:relative">
@@ -107,7 +107,7 @@
                   {#if k === 'name'}
                     <span><button class="link" title={r.name}>{r.name}</button>
                       {#if !f.board}<small class="mut">{r.board}</small>{/if}</span>
-                  {:else}<span class="two" title={String(show(r, k))}>{show(r, k)}</span>{/if}
+                  {:else}<span class="two" class:none={show(r, k) === 'n/a'} title={String(show(r, k))}>{show(r, k)}</span>{/if}
                 </div>
               {/each}
             </div>
@@ -122,28 +122,28 @@
 {#if card}{#key id(card)}<ListingCard r={card} {rows} />{/key}{/if}
 
 <style>
-  .layout{display:grid;grid-template-columns:200px minmax(0,1fr);height:calc(100% - 46px);min-height:0}
-  aside{overflow:hidden auto;background:var(--card);border-right:1px solid var(--line);padding:6px 0 24px}
-  .pad2{padding:6px var(--g);display:flex;flex-direction:column;gap:6px;align-items:flex-start}.pad2 input{width:100%}
-  .range{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;padding:8px var(--g)}
-  .range span{grid-column:1/-1;font-weight:600}.range input{width:100%;min-width:0}
-  .main{display:flex;flex-direction:column;min-width:0;min-height:0;padding:0 var(--g) var(--g);gap:8px}
-  .bar{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center}.seg{display:flex;gap:4px}.count{font-size:21px}
+  .layout{display:grid;grid-template-columns:240px minmax(0,1fr);flex:1;min-height:0;margin-top:10px}
+  aside{overflow:hidden auto;background:var(--panel);padding:10px 0 24px}
+  .pad2{padding:6px 20px 6px var(--page);display:flex;flex-direction:column;gap:6px;align-items:flex-start}.pad2 input{width:100%}
+  .range{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;padding:8px 20px 8px var(--page)}
+  .range span{grid-column:1/-1;font-weight:550}.range input{width:100%;min-width:0}
+  .main{display:flex;flex-direction:column;min-width:0;min-height:0;padding:0 var(--page) 0 24px;gap:10px}
+  .bar{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center}.count{font-size:25px;font-weight:680}
   .table{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
-  .tr{display:grid;grid-template-columns:40px minmax(0,1.8fr) 96px minmax(0,1fr) repeat(3,minmax(76px,.9fr)) minmax(104px,1fr) 100px 68px 72px minmax(128px,1.4fr);gap:6px;padding:0 10px;align-items:center}
+  .tr{display:grid;grid-template-columns:40px minmax(0,1.8fr) 96px minmax(0,1fr) repeat(3,minmax(76px,.9fr)) minmax(104px,1fr) 100px 68px 72px minmax(128px,1.4fr);gap:12px;align-items:center}
   .tr>*{min-width:0;text-align:left}.tr>.r{text-align:right}
-  .head{background:var(--head);font-weight:600;padding-top:8px;padding-bottom:8px;scrollbar-gutter:stable;overflow:hidden}
+  .head{color:var(--mut);border-bottom:2px solid var(--strong);font-weight:600;padding-top:8px;padding-bottom:8px;scrollbar-gutter:stable;overflow:hidden}
   .head button{font-weight:600;overflow:hidden;line-height:1.3}
   .body{flex:1;min-height:0;overflow:hidden auto;scrollbar-gutter:stable}
   .line{position:absolute;left:0;right:0;border-bottom:1px solid var(--line)}
-  .line:hover{background:var(--head);cursor:pointer}
+  .line:hover{background:var(--head);cursor:pointer}.none{color:oklch(62% .02 var(--h))}
   .two{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;line-height:1.35;overflow-wrap:anywhere}
   .c-name>span{display:block;line-height:1.35}
-  .c-name .link{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;text-align:left}
+  .c-name .link{color:var(--ink);display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;text-align:left}
   .c-name small{display:block}
   /* narrower screens drop the mostly blank columns first */
-  @media (max-width:1430px){.c-state,.c-sector,.c-subsector{display:none}.tr{grid-template-columns:40px minmax(0,1.8fr) 96px minmax(0,1fr) minmax(104px,1fr) 100px 68px 72px minmax(128px,1.4fr)}}
+  @media (max-width:1560px){.c-state,.c-sector,.c-subsector{display:none}.tr{grid-template-columns:40px minmax(0,1.8fr) 96px minmax(0,1fr) minmax(104px,1fr) 100px 68px 72px minmax(128px,1.4fr)}}
   @media (max-width:1180px){.c-sno,.c-exchange,.c-banker{display:none}.tr{grid-template-columns:minmax(0,1.8fr) 96px minmax(0,1fr) minmax(104px,1fr) 100px 68px}}
-  @media (max-width:800px){.layout{grid-template-columns:minmax(0,1fr);grid-template-rows:30svh minmax(0,1fr)}aside{border-right:0;border-bottom:1px solid var(--line)}}
+  @media (max-width:800px){.layout{grid-template-columns:minmax(0,1fr);grid-template-rows:30svh minmax(0,1fr)}.main{padding-left:var(--page);padding-top:12px}}
   @media (max-width:600px){.c-location,.c-industry,.c-listed_on{display:none}.tr{grid-template-columns:minmax(0,1fr) 100px 68px}}
 </style>

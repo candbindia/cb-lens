@@ -42,21 +42,25 @@
   function pick(id) { app.versus = id; mode = 'one'; q = ''; pair = null }
   function toSector() { mode = 'sector'; app.versus = null; q = '' }
   $effect(() => { if (!app.versus) pair = null })
-  const width = (v, all) => v === null || v === undefined ? 0 : Math.abs(v) / Math.max(...all.map(x => Math.abs(x ?? 0)), 1e-9) * 100
+  // bars start at zero: figures below it run to the left, so a loss never looks like a gain
+  function place(v, all) {
+    const low = Math.min(0, ...all.map(x => x ?? 0)), span = Math.max(0, ...all.map(x => x ?? 0)) - low || 1, x = v ?? 0
+    return { zero: -low / span * 100, left: (Math.min(x, 0) - low) / span * 100, width: Math.abs(x) / span * 100 }
+  }
 </script>
 
 <div class="wrap">
   <div class="row"><button class="btn" title="Esc" onclick={leaveCompare}>‹ Back</button>
     {#if data}<h2>{data.name}</h2><button class="link" onclick={() => openProfile({ id: data.id })}>Open profile</button>{/if}</div>
-  {#if error}<p class="card pad">Could not load the comparison: {error}. <button class="btn" onclick={() => { error = ''; tries++ }}>Try again</button></p>
+  {#if error}<p class="panel">Could not load the comparison: {error}. <button class="btn" onclick={() => { error = ''; tries++ }}>Try again</button></p>
   {:else if !data}<Skeleton tiles={4} rows={8} />
   {:else}
-    <div class="row" role="group" aria-label="Compare with">
-      <button class="btn" class:primary={mode === 'sector'} aria-pressed={mode === 'sector'} onclick={toSector}>Whole sector</button>
-      <button class="btn" class:primary={mode === 'one'} aria-pressed={mode === 'one'} onclick={() => mode = 'one'}>One company</button>
-    </div>
+    <div><div class="seg" role="group" aria-label="Compare with">
+      <button aria-pressed={mode === 'sector'} onclick={toSector}>Whole sector</button>
+      <button aria-pressed={mode === 'one'} onclick={() => mode = 'one'}>One company</button>
+    </div></div>
     {#if mode === 'one'}
-      <div class="card pad finder">
+      <div class="panel finder">
         <input type="search" placeholder="Type a company name or CIN to compare against" aria-label="Company to compare against" bind:value={q}>
         {#each matches as x (x.id)}<button class="hit" onclick={() => pick(x.id)}><span>{x.name}</span><small class="mut">{x.district}</small></button>{/each}
         {#if q.trim().length > 1 && !matches.length}<p class="mut">No company matches.</p>{/if}
@@ -69,29 +73,29 @@
       {:else if pair}
         <div class="who2">
           {#each [[pair.mine, 'a'], [pair.other, 'b']] as [c, k]}
-            <div class="card pad"><i class={k}></i><button class="link name" onclick={() => openProfile({ id: c.id })}>{c.name}</button>
-              <div class="mut">{c.district || 'No district'} · {c.status} · {c.sectors.join(', ') || 'No sector'}</div></div>
+            <div><i class={k}></i><button class="link name" onclick={() => openProfile({ id: c.id })}>{c.name}</button>
+              <div class="mut">{c.district || 'No district'}, {c.status}. {c.sectors.join(', ') || 'No sector'}</div></div>
           {/each}
         </div>
         {#if data.by && !pair.other.sectors.some(t => pair.mine.sectors.includes(t))}<p class="mut">These two don't share a sector. The median below is for {data.tag}.</p>{/if}
-        <div class="grid">
+        <div class="grid versus">
           {#each pair.mine.values as a, i}
             {@const m = data.measures[i]}
             {@const all = [a, pair.other.values[i], data.by ? m.median : null]}
-            <section class="card pad">
+            <section>
               <h3>{m.label}</h3>
               {#each [['a', pair.mine.name, a], ['b', pair.other.name, pair.other.values[i]], ...(data.by && m.median !== undefined ? [['mid', 'Sector median', m.median]] : [])] as [k, label, v]}
-                <div class="line"><span class="mut" title={label}>{label}</span><b>{show(v, m.kind)}</b><div class="track"><i class={k} style="width:{width(v, all)}%"></i></div></div>
+                {@const at = place(v, all)}
+                <div class="line"><span class="mut" title={label}>{label}</span><b>{show(v, m.kind)}</b><div class="track">{#if at.zero > 0}<em style="left:{at.zero}%"></em>{/if}<i class={k} style="margin-left:{at.left}%;width:{at.width}%"></i></div></div>
               {/each}
             </section>
           {/each}
         </div>
       {/if}
-    {:else if !data.by}<p class="card pad">No sector is recorded for this company, so there is nothing to compare it with. Add one in its profile, under Overview, or compare it with one company.</p>
+    {:else if !data.by}<p class="panel">No sector is recorded for this company, so there is nothing to compare it with. Add one in its profile, under Overview, or compare it with one company.</p>
     {:else}
-    <div class="card pad controls">
-      <div class="row" role="group" aria-label="Compare by"><span class="mut">Compare by</span>
-        {#each [['sector', 'Sector'], ['sub', 'Sub-sector']] as [k, l]}<button class="btn" class:primary={data.by === k} aria-pressed={data.by === k} disabled={!data.options[k].length} onclick={() => choose(k)}>{l}</button>{/each}
+    <div class="panel controls">
+      <div class="row"><div class="seg" role="group" aria-label="Compare by">{#each [['sector', 'Sector'], ['sub', 'Sub-sector']] as [k, l]}<button aria-pressed={data.by === k} disabled={!data.options[k].length} onclick={() => choose(k)}>{l}</button>{/each}</div>
         {#if data.options[data.by].length > 1}<select aria-label="Which one" value={data.tag} onchange={e => tag = e.target.value}>{#each data.options[data.by] as o}<option>{o}</option>{/each}</select>{/if}
       </div>
       <label class="tick"><input type="checkbox" bind:checked={district} disabled={!data.district}> Only {data.district || 'its district'}</label>
@@ -99,27 +103,27 @@
     </div>
     <p aria-live="polite"><b class="count">{num(data.companies)}</b> active companies in <b>{data.tag}</b>{district ? ` in ${data.district}` : ''}{similar ? ' with similar revenue' : ''}, not counting this one.{busy ? ' Updating…' : ''}</p>
 
-    <div class="grid">
+    <div class="grid sector">
+      <div class="cap mut" aria-hidden="true"><span></span><span><i class="me"></i>This company</span><span><i class="mid"></i>Median</span><span>How the others are spread</span><span>Standing</span></div>
       {#each data.measures as m (m.label)}
-        <section class="card pad">
+        <section>
           <h3>{m.label}</h3>
-          <div class="pair"><div><b>{show(m.mine, m.kind)}</b><span class="mut">this company</span></div>
-            <div><b>{m.median === undefined ? 'n/a' : show(m.median, m.kind)}</b><span class="mut">median</span></div></div>
-          {#if m.median === undefined}<p class="mut">{m.n === 0 ? 'No company here has this figure.' : `Only ${m.n} ${m.n === 1 ? 'company has' : 'companies have'} this figure, too few to compare.`}</p>
+          <b class="v"><span class="sr">This company </span>{show(m.mine, m.kind)}</b>
+          <span class="v"><span class="sr">Median </span>{m.median === undefined ? 'n/a' : show(m.median, m.kind)}</span>
+          {#if m.median === undefined}<p class="mut few">{m.n === 0 ? 'No company here has this figure.' : `Only ${m.n} ${m.n === 1 ? 'company has' : 'companies have'} this figure, too few to compare.`}</p>
           {:else}
-            {#if m.chart}
+            <div class="spread">{#if m.chart}
               <div class="chart" role="img" aria-label="{m.label} across {m.n} companies. Median {show(m.median, m.kind)}. This company {show(m.mine, m.kind)}.">
-                {#each m.chart.bars as h, i}<i title={range(m, i)} class:me={i === m.chart.mine} class:mid={i === m.chart.median} style="height:{h ? Math.max(4, h / Math.max(...m.chart.bars) * 100) : 0}%"></i>{/each}
+                {#each m.chart.bars as h, i}<i title={range(m, i)} class:me={i === m.chart.mine} class:mid={i === m.chart.median} style="height:{h ? Math.max(5, h / Math.max(...m.chart.bars) * 100) : 0}%"></i>{/each}
               </div>
               <div class="axis mut"><span>≤ {show(m.chart.edges[0], m.kind)}</span><span>≥ {show(m.chart.edges.at(-1), m.kind)}</span></div>
-            {/if}
-            <p>{#if m.mine !== null}Higher than <b>{pct(m.beats)}</b> of {num(m.n)} with a figure.{:else}No figure for this company. {num(m.n)} others have one.{/if}<br>
-              <span class="mut">Middle half: {show(m.low, m.kind)} to {show(m.high, m.kind)}</span></p>
+            {/if}</div>
+            <p>{#if m.mine !== null}Higher than <b>{pct(m.beats)}</b> of {num(m.n)}{:else}No figure for this company; {num(m.n)} others have one{/if}<br>
+              <span class="mut">Middle half {show(m.low, m.kind)} to {show(m.high, m.kind)}</span></p>
           {/if}
         </section>
       {/each}
     </div>
-    <p class="mut key"><i class="me"></i> This company's bar <i class="mid"></i> Median bar</p>
 
     <div class="card pad">
       <h3>Closest peers side by side</h3>
@@ -139,33 +143,40 @@
 </div>
 
 <style>
-  .wrap{padding:var(--g);display:flex;flex-direction:column;gap:12px;max-width:1300px}
-  h2{margin:0;min-width:0;overflow-wrap:anywhere}
+  .wrap{padding:20px var(--page) 36px;display:flex;flex-direction:column;gap:16px;max-width:1720px}
+  h2{min-width:0;overflow-wrap:anywhere}p{margin:0}
+  .wrap>.row{gap:8px 14px}
   .controls{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center}select{max-width:100%}
-  .tick{display:flex;gap:8px;align-items:center}.tick input{flex:none}
-  .count{font-size:21px}
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));gap:12px}
-  section{min-width:0}h3{margin:0 0 6px}
-  .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pair b{display:block;font-size:21px}
-  .chart{display:flex;align-items:flex-end;gap:2px;height:72px;margin-top:10px;border-bottom:1px solid var(--line)}
-  .chart i{flex:1;background:oklch(82% .06 var(--h));border-radius:3px 3px 0 0;min-width:0}
-  .chart i.mid,.key i.mid{background:oklch(64% .11 var(--h))}
-  .chart i.me,.key i.me{background:var(--strong)}
+  .tick{display:flex;gap:8px;align-items:center}
+  .count{font-size:19px}
+  i.me,i.a{background:var(--strong)}i.mid,i.b{background:var(--mid)}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  /* every measure is a row, so the eye runs down one column to compare */
+  section,.cap{display:grid;gap:4px 24px;padding:12px 0;border-bottom:1px solid var(--line);min-width:0}
+  .sector section,.cap{grid-template-columns:minmax(0,130px) minmax(0,120px) minmax(0,110px) minmax(0,1fr) minmax(0,270px)}
+  .cap{padding:0 0 7px;font-weight:600;border-bottom:2px solid var(--strong)}.cap span{display:flex;gap:7px;align-items:center}.cap i{width:11px;height:11px}
+  section h3{margin:0;overflow-wrap:anywhere}section>*{min-width:0}
+  .v{font-size:19px;line-height:1.25}.few{grid-column:span 2}
+  .chart{display:flex;align-items:flex-end;gap:1px;height:44px;border-bottom:1px solid var(--strong)}
+  .chart i{flex:1;min-width:0}.chart i:not(.me,.mid){background:var(--light)}
   .axis{display:flex;justify-content:space-between;gap:8px}
-  .key{display:flex;gap:8px;align-items:center}.key i{width:12px;height:12px;border-radius:3px}
   .side table{width:100%;table-layout:fixed}.side th,.side td{overflow-wrap:anywhere;vertical-align:top}
-  .side th .link{text-align:right;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
-  td.me{font-weight:700;background:var(--soft)}
-  /* on a narrow screen, keep this company and the two closest */
+  .side th .link{text-align:right;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;margin-left:auto}
+  td.me{font-weight:650}
+  .finder{display:flex;flex-direction:column;gap:3px;max-width:640px}.finder input{width:100%}.finder p{margin:7px 0 0}
+  .hit{display:flex;justify-content:space-between;gap:12px;padding:5px 8px;margin:0 -8px;border-radius:4px;text-align:left;white-space:normal;font-weight:550}.hit:hover{background:var(--soft)}
+  .hit small{font-size:14px;font-weight:450}
+  .who2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:16px 40px}
+  .name{font-size:19px;font-weight:650;white-space:normal;text-align:left;overflow-wrap:anywhere;color:var(--ink)}
+  .who2 i{display:block;height:6px;margin-bottom:8px}
+  .versus section{grid-template-columns:minmax(0,130px) minmax(0,1fr)}.versus h3{grid-row:1/span 3}
+  .line{grid-column:2;display:grid;grid-template-columns:minmax(0,250px) minmax(0,1fr) 110px;gap:4px 16px;align-items:center}
+  .line span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.line b{order:2;text-align:right}
+  .track{height:10px;position:relative}.track em{position:absolute;top:-8px;bottom:-8px;width:1px;background:var(--mut)}.track i{display:block;height:100%}.track i.mid{background:var(--light)}
+  /* on a narrow screen, keep this company and the closest few */
+  @media (max-width:1000px){.cap{display:none}.sector section{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.sector h3,.spread,section>p,.few{grid-column:1/-1}
+    .sector .sr{position:static;clip-path:none;width:auto;height:auto;display:block;font-size:15px;font-weight:450;color:var(--mut)}}
   @media (max-width:900px){.side tr>:nth-child(n+5){display:none}}
+  @media (max-width:700px){.versus section{grid-template-columns:minmax(0,1fr)}.versus h3{grid-row:auto}.line{grid-column:1;grid-template-columns:minmax(0,1fr) auto}.track{order:3;grid-column:1/-1}}
   @media (max-width:560px){.side tr>:nth-child(n+4){display:none}}
-  .finder{display:flex;flex-direction:column;gap:4px;max-width:640px}.finder input{width:100%}.finder p{margin:6px 0 0}
-  .hit{display:flex;justify-content:space-between;gap:12px;padding:5px 6px;border-radius:6px;text-align:left;white-space:normal}.hit:hover{background:var(--head)}
-  .who2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px}
-  .name{font-size:17px;font-weight:700;white-space:normal;text-align:left;overflow-wrap:anywhere}
-  .who2 i{display:block;width:28px;height:6px;border-radius:3px;margin-bottom:6px}
-  .line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;margin-top:8px}
-  .line span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .track{grid-column:1/-1;height:8px;background:var(--head);border-radius:4px;overflow:hidden}.track i{display:block;height:100%;border-radius:4px}
-  i.a{background:var(--strong)}i.b{background:var(--acc)}.track i.b,.who2 i.b{background:oklch(64% .11 var(--h))}.track i.mid{background:oklch(82% .06 var(--h))}
 </style>

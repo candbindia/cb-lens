@@ -17,7 +17,7 @@
     ['Location and contact', ['district', 'city', 'pin', 'address', 'emails', 'website']],
     ['Money and registration', ['cap', 'auth_cap', 'revenue', 'profit', 'ebitda', 'equity', 'fin_date', 'loans', 'rating', 'employees', 'cin', 'inc', 'auditors', 'source']]]
   const HEADLINE = [['revenue', 'Revenue'], ['profit', 'Net profit'], ['ebitda', 'EBITDA'], ['cap', 'Paid-up capital'], ['employees', 'Employees'], ['inc', 'Incorporated'], ['equity', 'Equity raised']]
-  const label = k => [...FIELDS, ...READONLY].find(x => x[0] === k)[1]
+  const label = k => { const l = [...FIELDS, ...READONLY].find(x => x[0] === k)[1]; return editing ? l : l.replace('(s), comma separated', '').replace('(s)', '').replace(' (₹)', '') }
   const editable = k => FIELDS.some(x => x[0] === k)
   const MONEY = ['cap', 'revenue', 'profit', 'ebitda', 'auth_cap', 'loans', 'equity']
   const METRICS = [['revenue', 'Revenue'], ['ebitda', 'EBITDA'], ['pat', 'Profit after tax'], ['networth', 'Net worth'], ['nta', 'Net tangible assets'], ['debt', 'Total debt']]
@@ -92,13 +92,13 @@
     <div class="tabs">{#each tabs as t}<button class:on={tab === t} onclick={() => tab = t}>{t}</button>{/each}</div>
     <div class="content">
       {#if tab === 'Overview'}
-        {#if data.flags.length}<div class="row">{#each data.flags as f}<span class="badge warn">{f}</span>{/each}</div>{/if}
+        {#if data.flags.length}<div class="row">{#each data.flags as f}<span class="flag">{f}</span>{/each}</div>{/if}
         <form onsubmit={save}>
           <div class="row actions">
             {#if editing}<button class="btn primary">Save changes</button><button type="button" class="btn" onclick={() => editing = false}>Cancel</button>
             {:else}<button type="button" class="btn" onclick={startEdit}>Edit</button>{/if}
           </div>
-          {#if !editing}<div class="keys">{#each HEADLINE.filter(h => h[0] !== 'equity' || c.equity !== null) as [k, l]}<div class="card"><span class="mut">{l}</span><b>{view(k, c[k])}</b></div>{/each}</div>{/if}
+          {#if !editing}<div class="keys panel">{#each HEADLINE.filter(h => h[0] !== 'equity' || c.equity !== null) as [k, l]}<div><span class="mut">{l}</span><b>{view(k, c[k])}</b></div>{/each}</div>{/if}
           {#if cols.length}
             <h3>Team columns</h3>
             <dl>{#each cols as x (x.key)}
@@ -129,7 +129,7 @@
           {#if !c && app.me.role === 'admin'}
             <form class="row" onsubmit={e => linkCin(e, cod)}><input placeholder="CIN in the master database" bind:value={cin} required><button class="btn">Link company</button></form>
           {/if}
-          <div class="verdict card pad">
+          <div class="verdict panel">
             <b>{cod.verdict || 'No figures yet'}</b>
             {#if cod.status}<span class="badge" class:good={cod.status === 'Eligible'} class:warn={cod.status.includes('not verified')}>{cod.status}</span>{/if}
             {#if cod.capital}<span class="badge">{cod.capital}</span>{/if}
@@ -157,7 +157,7 @@
         {:else}
           <div class="card pad"><b>{data.screen || 'No rough-screen match'}</b>
             <p class="mut">This company is not in the CODISSIA file, so only one year of figures is available. The rough screen looks at active, unlisted companies at least three years old with recent EBITDA. It is not an eligibility verdict.</p>
-            <p>EBITDA {money(c.ebitda)} · Paid-up capital {money(c.cap)} · as on {date(c.fin_date)}</p></div>
+            <p>EBITDA {money(c.ebitda)}, paid-up capital {money(c.cap)}, as on {date(c.fin_date)}</p></div>
         {/each}
       {:else if tab === 'Peers'}
         {#if data.peers}
@@ -202,23 +202,23 @@
 
 <style>
   .shade{position:fixed;inset:0;height:100svh;z-index:20;--fade:oklch(25% .07 var(--h) / .55);background:linear-gradient(to left,var(--fade) var(--ease),oklch(25% .07 var(--h) / .12))}
-  aside{position:fixed;inset:0 0 auto auto;height:100svh;width:min(880px,94vw);background:var(--bg);z-index:21;display:flex;flex-direction:column;box-shadow:var(--shadow)}
-  .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:14px var(--g);background:var(--card)}.top>div{min-width:0;overflow-wrap:anywhere}
-  .tabs{display:flex;flex-wrap:wrap;gap:4px;padding:0 var(--g);background:var(--card);border-bottom:1px solid var(--line)}
-  .tabs button{padding:7px 10px;margin:0 -2px;border-bottom:3px solid transparent;border-radius:6px 6px 0 0}.tabs button:first-child{margin-left:-10px}
-  .tabs .on{border-color:var(--acc);background:var(--soft);color:var(--strong);font-weight:600}
-  .content{overflow:hidden auto;padding:14px var(--g);display:flex;flex-direction:column;gap:10px}
+  aside{position:fixed;inset:0 0 auto auto;height:100svh;width:min(880px,94vw);background:var(--card);z-index:21;display:flex;flex-direction:column;box-shadow:var(--shadow)}
+  .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:18px 24px 12px}.top>div{min-width:0;overflow-wrap:anywhere}
+  .tabs{display:flex;flex-wrap:wrap;gap:0 22px;padding:0 24px;border-bottom:1px solid var(--line)}
+  .tabs button{padding:6px 0;border-bottom:3px solid transparent;font-weight:600;color:var(--mut)}.tabs button:hover{color:var(--ink)}
+  .tabs .on{border-color:var(--acc);color:var(--ink)}.flag{font-weight:650;color:var(--strong)}
+  .content{overflow:hidden auto;padding:16px 24px 28px;display:flex;flex-direction:column;gap:12px}
   .content>:global(*){flex-shrink:0;min-width:0}
-  .content :global(table){background:var(--card)}
-  dl{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr);margin:0 0 12px;background:var(--card);border:1px solid var(--line);border-radius:8px}
-  dt,dd{margin:0;padding:6px var(--g);border-bottom:1px solid var(--line);min-width:0;overflow-wrap:anywhere}dt{color:var(--mut)}
+  dl{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr);margin:0 0 12px}
+  dt,dd{margin:0;padding:4px 12px 4px 0;min-width:0;overflow-wrap:anywhere}dt{color:var(--mut)}
   dd input,dd select,dd textarea{width:100%}.wrap{white-space:pre-wrap;overflow-wrap:anywhere}
-  .keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-bottom:10px}
-  .keys div{display:flex;flex-direction:column;padding:8px 12px;min-width:0}.keys b{font-size:17px}
-  summary{cursor:pointer;font-weight:600;padding:6px 0}
-  .actions{justify-content:flex-end}h3{margin:6px 0}p{margin:0}
+  .keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:12px;margin-bottom:12px}
+  .keys div{display:flex;flex-direction:column;min-width:0}.keys b{font-size:19px}
+  summary{font-size:17px;font-weight:650;padding:8px 0;border-top:1px solid var(--line)}
+  .actions{justify-content:flex-end}.actions{margin-bottom:10px}h3{margin:6px 0}p{margin:0}
   .verdict{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.verdict b{font-size:17px}
   .fig{width:100%;text-align:right;padding:3px 6px}
   .routes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px}.routes ul{list-style:none;padding:0;margin:6px 0 0}.routes li{padding:2px 0}
   .ok{color:var(--acc)}.no{color:var(--ink);font-weight:700}
+  @media (max-width:600px){dl{grid-template-columns:minmax(0,38%) minmax(0,1fr)}}
 </style>

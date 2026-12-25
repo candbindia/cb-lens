@@ -66,8 +66,8 @@
   </div>
   <div class="grid">
     <Bars title="Top districts" note="Chennai data may be incomplete." data={s.topD} onpick={pick('district')} />
-    <Bars title="Top sectors" note="A company can sit in more than one sector." data={s.topS} onpick={pick('sectors')} />
-    <Bars title="Status at the registrar" data={s.status} onpick={pick('status')} />
+    <Bars title="Top sectors" note="A company can be in more than one sector." data={s.topS} onpick={pick('sectors')} />
+    <Bars title="Status at the registrar" note="The six most common." data={s.status} onpick={pick('status')} />
     <div class="span"><Bars title="New companies per year" note="Companies in this database, by incorporation year. This year is not over." data={s.years} columns onpick={year} /></div>
     {#if s.multiples.length}
       {@const peak = Math.max(1, ...s.multiples.flatMap(m => m.data.map(x => x[1])))}
@@ -86,16 +86,16 @@
         </div>
       </div>
     {/if}
-    <Bars title="Revenue size" note={`${num(s.withRev)} of ${num(s.n)} companies have revenue above zero.`} data={s.rev} columns onpick={band(BANDS, 'rev0', 'rev1')} />
-    <Bars title="Paid-up capital" data={s.cap} columns onpick={band(CAPS, 'cap0', 'cap1')} />
+    <Bars title="Revenue size" half note={`${num(s.withRev)} of ${num(s.n)} companies have revenue above zero.`} data={s.rev} columns onpick={band(BANDS, 'rev0', 'rev1')} />
+    <Bars half title="Paid-up capital" note="Companies with a figure on record." data={s.cap} columns onpick={band(CAPS, 'cap0', 'cap1')} />
     <div class="card pad wide">
-      <h3>Where sectors cluster: district × sector</h3>
+      <h3>Where sectors cluster</h3>
       {#if s.heat.rows.length && s.heat.cols.length}
         <table class="heat">
           <thead><tr><th></th>{#each s.heat.cols as c}<th>{c}</th>{/each}</tr></thead>
           <tbody>{#each s.heat.rows as d}<tr><th>{d}</th>{#each s.heat.cols as c}
             {@const v = s.heat.get(d, c)}{@const a = v / s.heat.max}
-            <td><button style="background:oklch(50% .16 var(--h) / {v ? 0.08 + 0.92 * a : 0});color:{a > 0.5 ? '#fff' : 'var(--ink)'}" use:tip={`${d}, ${c}: ${num(v)}`}
+            <td><button style="background:oklch(46% .082 var(--h) / {v ? 0.05 + 0.5 * a : 0})" use:tip={`${d}, ${c}: ${num(v)}`}
               onclick={() => { app.filters.sel.district = [d]; app.filters.sel.sectors = [c] }}>{num(v)}</button></td>{/each}</tr>{/each}</tbody>
         </table>
       {:else}<p class="mut">No data for these filters.</p>{/if}
@@ -127,25 +127,27 @@
 </div>
 
 <style>
-  .wrap{padding:var(--g);display:flex;flex-direction:column;gap:12px}.grow{flex:1}
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(430px,100%),1fr));gap:12px;align-items:start}
-  .grid>:global(*){min-width:0}
-  .wide{grid-column:1/-1}
+  .wrap{padding:20px var(--page) 36px;display:flex;flex-direction:column;gap:16px}.grow{flex:1}
+  .grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:34px 40px;align-items:start;margin-top:8px}
+  .grid>:global(*){min-width:0;grid-column:span 2}.grid>:global(.half){grid-column:span 3}
+  @media (max-width:1150px){.grid>:global(*),.grid>:global(.half){grid-column:span 3}.grid>:global(:nth-child(3)){grid-column:1/-1}}
+  @media (max-width:760px){.grid>:global(*),.grid>:global(.half){grid-column:1/-1}}
+  .grid>.wide{grid-column:1/-1}
   .heat{border-collapse:separate;border-spacing:2px;width:calc(100% + 4px);margin:0 -2px;table-layout:fixed}
-  .heat th{font-weight:600;color:var(--mut);font-size:12px;text-align:left;overflow-wrap:anywhere}
-  .heat button{width:100%;overflow:hidden;padding:7px 2px;border-radius:3px;font-weight:500;font-variant-numeric:tabular-nums}
+  .heat th{font-weight:600;color:var(--mut);font-size:14px;text-align:left;overflow-wrap:anywhere}
+  .heat button{width:100%;overflow:hidden;padding:7px 2px;border-radius:0;font-weight:500;font-variant-numeric:tabular-nums}
   @media (max-width:600px){.heat tr>:nth-child(n+5){display:none}}
-  .span{grid-column:1/-1}
+  .grid>.span{grid-column:1/-1}
   .scale{margin:0 0 8px}
   .multiples{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(190px,100%),1fr));gap:var(--g)}
-  .small{display:flex;flex-direction:column;text-align:left;padding:8px;margin:-4px;border-radius:8px;min-width:0}
+  .small{display:flex;flex-direction:column;text-align:left;padding:8px;margin:-4px;border-radius:4px;min-width:0}
   .small:hover{background:var(--soft)}
   .spark{display:flex;align-items:flex-end;gap:2px;height:64px;margin-top:6px}
-  .spark i{flex:1;background:var(--acc);border-radius:2px 2px 0 0;min-height:1px}
-  .ends{display:flex;justify-content:space-between;font-size:12px;font-weight:500}
-  .pl{display:grid;grid-template-columns:minmax(0,220px) 56px minmax(40px,1fr) 56px 112px;gap:8px;width:100%;box-sizing:content-box;margin:0 -8px;padding:3px 8px;border-radius:6px;align-items:center;text-align:left}
+  .spark i{flex:1;background:var(--mid);min-height:1px}
+  .ends{display:flex;justify-content:space-between;font-weight:500}
+  .pl{display:grid;grid-template-columns:minmax(0,240px) 60px minmax(40px,1fr) 90px 120px;gap:8px;width:100%;box-sizing:content-box;margin:0 -8px;padding:3px 8px;border-radius:6px;align-items:center;text-align:left}
   button.pl:hover{background:var(--soft)}
-  .head{font-size:12px;font-weight:600}
+  .head{font-weight:600}
   .stack{display:flex;gap:2px;height:12px}.l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.n,.v{text-align:right}
   @media (max-width:600px){.pl{grid-template-columns:minmax(0,1fr) 44px minmax(30px,.6fr) 44px 0;gap:4px}.pl .v{visibility:hidden;overflow:hidden}}
 </style>
