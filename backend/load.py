@@ -11,8 +11,44 @@ from app.db import tx, next_version
 
 DISTRICT_FIX = {"Nilgris": "Nilgiris", "Tiruchirapalli": "Tiruchirappalli", "Tirupathur": "Tirupattur"}
 text = lambda v: None if v is None or str(v).strip() in ("", "-") else str(v).strip()
-num = lambda v: float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
-date = lambda v: v.date() if isinstance(v, dt.datetime) else (v if isinstance(v, dt.date) else None)
+# cells that mean "nothing here"
+EMPTY = {"", "-", "--", "na", "n/a", "nil", "none", "null", "not available", "#n/a"}
+DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%d %b %Y", "%d %B %Y", "%d-%b-%Y", "%b %Y", "%b-%Y")
+
+
+def blankish(v):
+    return v is None or (isinstance(v, str) and v.strip().lower() in EMPTY)
+
+
+def num(v):
+    """A number, also when typed as text such as "1,234" or "₹ 5,000". Words like "12 Cr" are not guessed at."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return float(v)
+    if not isinstance(v, str):
+        return None
+    t = re.sub(r"(?i)₹|\brs\.?|\binr\b|[,\s]", "", v)
+    if re.fullmatch(r"\(\d+(\.\d+)?\)", t):
+        t = "-" + t[1:-1]
+    return float(t) if re.fullmatch(r"[+-]?(\d+(\.\d*)?|\.\d+)", t) else None
+
+
+def date(v):
+    """A date, also when typed as text (day before month) or left as Excel's day number."""
+    if isinstance(v, dt.datetime):
+        return v.date()
+    if isinstance(v, dt.date):
+        return v
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return (dt.date(1899, 12, 30) + dt.timedelta(days=int(v))) if 20000 <= v <= 80000 else None
+    if isinstance(v, str):
+        for f in DATE_FORMATS:
+            try:
+                return dt.datetime.strptime(v.strip(), f).date()
+            except ValueError:
+                pass
+    return None
+
+
 tags = lambda v: list(dict.fromkeys(t.strip() for t in str(v or "").split(",") if t.strip()))
 
 def website(v):
@@ -36,13 +72,13 @@ COLS = [f[0] for f in FIELDS]
 def table(ws, key):
     """Rows as dicts, starting after the row that holds the column names."""
     head = None
-    for r in ws.iter_rows(values_only=True):
+    for number, r in enumerate(ws.iter_rows(values_only=True), 1):
         if head is None:
             if key in r:
                 head = list(r)
             continue
         if any(v not in (None, "") for v in r):
-            yield dict(zip(head, r))
+            yield {**dict(zip(head, r)), "__row__": number}
 
 
 def sheet_with(path, key, name=None):
@@ -53,23 +89,48 @@ def sheet_with(path, key, name=None):
     raise SystemExit(f"{path}: no sheet with a '{key}' column")
 
 
-def read_master(path):
+def unreadable(report, column, row, raw, convert):
+    """Note a filled cell that will be loaded as blank."""
+    if report is not None and convert in (num, date) and not blankish(raw) and convert(raw) is None:
+        report.setdefault("unreadable", []).append((column, row, str(raw)[:30]))
+
+
+def read_master(path, report=None):
     # the tab has been renamed between versions, so find it by its columns
     for row in table(sheet_with(path, "CIN / Entity ID"), "CIN / Entity ID"):
         rec = [fn(row[h]) for _, h, fn in FIELDS]
         if rec[0] and rec[1]:
+            for _, h, fn in FIELDS:
+                unreadable(report, h, row["__row__"], row[h], fn)
             yield rec
 
 
-def load_master(c, path, say=print):
+def load_master(c, path, say=print, report=None):
     q = lambda names: ",".join(f'"{n}"' for n in names)
     v = next_version(c)
     c.execute("create temp table incoming (like cbci.company including defaults) on commit drop")
     n = 0
     with c.cursor().copy(f"copy incoming ({q(COLS)}) from stdin") as cp:
-        for rec in read_master(path):
+        for rec in read_master(path, report):
             cp.write_row(rec)
             n += 1
+    # where a company is listed twice, the later row wins
+    latest = "(select distinct on (cin) * from incoming order by cin, id desc) i"
+    if report is not None:
+        report["duplicates"] = [f"CIN {r['cin']} appears {r['n']} times; the last row is used" for r in
+                                c.execute("select cin, count(*) n from incoming group by cin having count(*) > 1")]
+        # what would happen to figures already on record
+        for col, header, fn in FIELDS:
+            if fn not in (num, date):
+                continue
+            sharp = f"k.{col}<>0 and i.{col}<>0 and (abs(i.{col}/k.{col})>10 or abs(i.{col}/k.{col})<0.1)" if fn is num else "false"
+            r = c.execute(f"""select count(*) filter (where k.{col} is not null and i.{col} is null) blanked,
+                                     count(*) filter (where {sharp}) sharp
+                              from cbci.company k join {latest} using (cin) where not '{col}' = any(k.overrides)""").fetchone()
+            if r["blanked"]:
+                report.setdefault("warnings", []).append(f"{header}: {r['blanked']:,} values you have now would become blank")
+            if r["sharp"]:
+                report.setdefault("warnings", []).append(f"{header}: {r['sharp']:,} values would change more than tenfold (check the units)")
     # remember where the file disagrees with something the team changed
     c.execute("delete from cbci.conflict")
     edited = c.execute("select id, cin, overrides from cbci.company where overrides <> '{}'").fetchall()
@@ -82,7 +143,7 @@ def load_master(c, path, say=print):
                           (e["id"], f, Jsonb(old.get(f)), Jsonb(new["j"].get(f))))
     sets = ",".join(f'"{n}" = case when %s = any(cbci.company.overrides) then cbci.company."{n}" else excluded."{n}" end'
                     for n in COLS if n != "cin")
-    c.execute(f"insert into cbci.company ({q(COLS)},version) select distinct on (cin) {q(COLS)}, %s from incoming "
+    c.execute(f"insert into cbci.company ({q(COLS)},version) select distinct on (cin) {q(COLS)}, %s from incoming order by cin, id desc "
               f"on conflict (cin) do update set {sets}, source = 'master', version = excluded.version, updated_at = now()",
               [v] + [n for n in COLS if n != "cin"])
     conflicts = c.execute("select count(*) n from cbci.conflict").fetchone()["n"]
@@ -297,7 +358,7 @@ if __name__ == "__main__":
             load_ipo(c, a.ipo)
         if a.codissia:
             load_codissia(c, a.codissia)
-        if a.master or a.funding or a.codissia:
+        if a.master or a.funding or a.ipo or a.codissia:
             c.execute("insert into cbci.setting values('dataset_id',%s) on conflict(key) do update set value=excluded.value",
                       (Jsonb(uuid.uuid4().hex),))
         if a.check:

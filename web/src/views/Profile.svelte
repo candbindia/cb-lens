@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import { api } from '../lib/api.js'
   import { D, sync } from '../lib/store.js'
-  import { app, toast, openProfile, backProfile, closeProfile } from '../lib/state.svelte.js'
+  import { app, toast, openProfile, backProfile, closeProfile, openCompare } from '../lib/state.svelte.js'
   import { money, pct, date, num, link } from '../lib/format.js'
   import Skeleton from '../parts/Skeleton.svelte'
 
@@ -83,6 +83,7 @@
         <h2>{c ? c.name : data.codissia[0].name}</h2>
         {#if c}<div class="row mut"><code>{c.cin}</code><span class="badge" class:good={c.status === 'Active'}>{c.status}</span><span>{c.district}</span>
           {#if link(c.tracxn_url)}<a href={link(c.tracxn_url)} target="_blank" rel="noreferrer">Tracxn profile</a>{/if}</div>
+          <button class="btn primary" style="margin-top:8px" onclick={() => openCompare(c.id)}>Compare with sector</button>
         {:else}<span class="badge warn">Not matched to the master database</span>{/if}
       </div>
       <div class="row" style="flex:none;flex-wrap:nowrap">{#if app.trail.length}<button class="btn" title="Esc" onclick={backProfile}>‹ Back</button>{/if}<button class="btn" onclick={closeProfile}>Close</button></div>

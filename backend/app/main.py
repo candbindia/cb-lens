@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 from psycopg.types.json import Jsonb
-from . import auth, data, rules, upload
+from . import auth, compare, data, rules, upload
 from .db import tx, next_version
 
 @asynccontextmanager
@@ -127,6 +127,13 @@ def peers(c, r, basis=None):
         if x["n"]:
             rank.append({"metric": label, "beats": x["below"] / x["n"], "of": x["n"]})
     return {"basis": tag, "options": options, "close": close, "stats": stats, "rank": rank}
+
+
+@app.get("/api/companies/{cid}/compare")
+def compare_company(cid: int, by: str | None = None, tag: str | None = None, district: bool = False, similar: bool = False,
+                    u=Depends(auth.user)):
+    with tx() as c:
+        return compare.build(c, company_or_404(c, cid), by, tag, district, similar)
 
 
 @app.get("/api/companies/{cid}")
@@ -454,6 +461,13 @@ def upload_apply(token: str, u=Depends(auth.admin)):
 def upload_cancel(token: str, u=Depends(auth.admin)):
     upload.drop(token, u["email"])
     return {"ok": True}
+
+
+@app.post("/api/admin/uploads/{uid}/undo")
+def upload_undo(uid: int, u=Depends(auth.admin)):
+    out = upload.undo(uid, u["email"])
+    data.invalidate()
+    return out
 
 
 @app.get("/api/admin/uploads")

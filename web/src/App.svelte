@@ -2,13 +2,14 @@
   import { onMount } from 'svelte'
   import { api, signedIn, signOut } from './lib/api.js'
   import { load, sync, forget } from './lib/store.js'
-  import { app, go, toast, backProfile, closeProfile } from './lib/state.svelte.js'
+  import { app, go, toast, backProfile, closeProfile, leaveCompare } from './lib/state.svelte.js'
   import Login from './views/Login.svelte'
   import Home from './views/Home.svelte'
   import Companies from './views/Companies.svelte'
   import Insights from './views/Insights.svelte'
   import Ipo from './views/Ipo.svelte'
   import Listed from './views/Listed.svelte'
+  import Compare from './views/Compare.svelte'
   import Admin from './views/Admin.svelte'
   import Profile from './views/Profile.svelte'
   import Skeleton from './parts/Skeleton.svelte'
@@ -41,7 +42,10 @@
     const t = setInterval(poll, 5000)
     const key = e => {
       if (((e.ctrlKey || e.metaKey) && e.key === 'k') || (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) { e.preventDefault(); search?.focus() }
-      if (e.key === 'Escape' && app.profile) backProfile()
+      if (e.key === 'Escape') {
+        if (app.profile) backProfile()
+        else if (app.view === 'compare') leaveCompare()
+      }
     }
     addEventListener('keydown', key)
     return () => { clearInterval(t); removeEventListener('keydown', key) }
@@ -78,6 +82,7 @@
       {:else if app.view === 'ipo'}
         <div class="subnav">{#each [['pipeline', 'Pipeline'], ['listed', 'Listed IPOs']] as [k, l]}<button class="btn" class:primary={app.ipoTab === k} aria-pressed={app.ipoTab === k} onclick={() => app.ipoTab = k}>{l}</button>{/each}</div>
         {#if app.ipoTab === 'listed'}<Listed />{:else}<Ipo />{/if}
+      {:else if app.view === 'compare'}{#key app.compare}<Compare />{/key}
       {:else}<Admin />{/if}
     </main>
   </div>

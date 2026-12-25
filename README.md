@@ -58,8 +58,9 @@ the exposed schemas.
 to you), set the four variables there, and keep the address private to the team.
 
 ## Uploading newer data files
-**In the app:** an Admin opens Admin → Upload data, picks one file, reads the preview and presses Load. There is no undo yet,
-so take a backup (below) before loading anything you are unsure of.
+**In the app:** an Admin opens Admin → Upload data, picks one file, reads the preview (counts, warnings, repeated rows) and presses Load.
+**Undo last upload** puts the data back as it was, leaving anything your team changed since. It reaches back one upload only, and is not
+offered after a load made from the command line.
 
 **From the command line** (same code):
 Run from the `backend` folder, with `DATABASE_URL` set. Back up the database first:

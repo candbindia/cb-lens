@@ -53,6 +53,13 @@ create table if not exists cbci.investment(
 -- who loaded what through the Upload screen
 create table if not exists cbci.upload(
   id serial primary key, at timestamptz not null default now(), who text not null, kind text not null, filename text not null, summary jsonb not null);
+-- what "Undo last upload" needs: the rows the latest upload changed, before and after
+alter table cbci.upload add column if not exists file_hash text;
+alter table cbci.upload add column if not exists dataset_id text;
+alter table cbci.upload add column if not exists replaced jsonb;
+alter table cbci.upload add column if not exists undone_at timestamptz;
+create table if not exists cbci.undo_row(
+  id serial primary key, upload_id int not null, tbl text not null, row_id int not null, before jsonb, after jsonb not null);
 do $$ declare t text; begin
   for t in select tablename from pg_tables where schemaname='cbci' loop
     execute format('alter table cbci.%I enable row level security', t);
