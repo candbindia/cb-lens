@@ -1,0 +1,39 @@
+-- Kept out of the "public" schema so Supabase's REST API never exposes it. RLS is on as a second lock.
+create schema if not exists cbci;
+create sequence if not exists cbci.change_seq;
+create table if not exists cbci.company(
+  id serial primary key, cin text unique not null, name text not null, inc date,
+  entity_type text, class text, status text, district text, city text, pin text, address text, emails text,
+  listed text, sectors text[] not null default '{}', subsectors text[] not null default '{}',
+  auth_cap float8, cap float8, revenue float8, profit float8, ebitda float8, fin_date date,
+  employees float8, active_loans float8, loans float8, rating text, nic text, auditors text, website text, tracxn_url text,
+  custom jsonb not null default '{}', overrides text[] not null default '{}',
+  version bigint not null default 0, updated_at timestamptz not null default now());
+create index if not exists company_version on cbci.company(version);
+create index if not exists company_subs on cbci.company using gin(subsectors);
+create index if not exists company_sectors on cbci.company using gin(sectors);
+create table if not exists cbci.codissia(
+  id serial primary key, key text unique not null, company_id int references cbci.company(id), name text not null,
+  sector text, auditor text, auditor_firm text, address text, promoter_holding float8, shareholders float8,
+  fin jsonb not null default '{}', entered boolean not null default false, edited boolean not null default false,
+  contacts jsonb not null default '[]', version bigint not null default 0);
+create table if not exists cbci.custom_column(
+  id serial primary key, key text unique not null, label text not null, type text not null,
+  options jsonb not null default '[]', created_by text, deleted boolean not null default false);
+create table if not exists cbci.history(
+  id serial primary key, company_id int, codissia_id int, field text not null, old jsonb, new jsonb,
+  user_email text not null, at timestamptz not null default now());
+create index if not exists history_company on cbci.history(company_id);
+create table if not exists cbci.app_user(
+  email text primary key, name text, role text not null default 'member' check (role in ('admin','member')),
+  can_export boolean not null default false, active boolean not null default true, password_hash text);
+create table if not exists cbci.saved_view(
+  id serial primary key, owner text not null, name text not null, shared boolean not null default false, state jsonb not null);
+create table if not exists cbci.conflict(
+  id serial primary key, company_id int not null references cbci.company(id), field text not null,
+  team_value jsonb, file_value jsonb, at timestamptz not null default now(), unique(company_id, field));
+create table if not exists cbci.setting(key text primary key, value jsonb not null);
+do $$ declare t text; begin
+  for t in select tablename from pg_tables where schemaname='cbci' loop
+    execute format('alter table cbci.%I enable row level security', t);
+  end loop; end $$;

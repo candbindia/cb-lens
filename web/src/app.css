@@ -1,0 +1,44 @@
+/* one hue for everything: change --h to retheme */
+:root{--h:255;--g:16px;
+  --bg:oklch(96.5% .007 var(--h));--card:oklch(100% 0 0);--ink:oklch(27% .045 var(--h));--mut:oklch(45% .04 var(--h));
+  --line:oklch(91% .014 var(--h));--head:oklch(95% .018 var(--h));--soft:oklch(92.5% .04 var(--h));
+  --acc:oklch(50% .16 var(--h));--strong:oklch(38% .13 var(--h));--light:oklch(77% .095 var(--h));--rail:oklch(29% .075 var(--h));
+  --shadow:0 2px 6px oklch(35% .09 var(--h) / .12),0 12px 32px oklch(35% .09 var(--h) / .18);
+  --ease:0%,oklch(from var(--fade) l c h / .74) 19%,oklch(from var(--fade) l c h / .54) 34%,oklch(from var(--fade) l c h / .38) 47%,oklch(from var(--fade) l c h / .19) 65%,oklch(from var(--fade) l c h / .08) 80%,oklch(from var(--fade) l c h / .02) 92%;
+  --mono:"Cascadia Mono",Consolas,ui-monospace,Menlo,monospace;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 14px/1.45 system-ui,"Segoe UI",sans-serif}
+input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 9px;min-width:0;max-width:100%}
+input::placeholder,textarea::placeholder{color:var(--mut)}
+input[type=checkbox]{accent-color:var(--acc)}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0;white-space:nowrap}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+a{color:var(--acc)}
+code,.code{font-family:var(--mono);font-variant-numeric:slashed-zero tabular-nums;font-feature-settings:"zero"}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:7px;padding:6px 12px;color:var(--acc);font-weight:600}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.danger{color:var(--strong);border-color:var(--strong)}
+.btn:disabled{opacity:.5;cursor:default}
+.card{background:var(--card);border:1px solid transparent;border-radius:10px;box-shadow:0 1px 2px oklch(35% .09 var(--h) / .1)}
+.pad{padding:14px var(--g)}
+.mut{color:var(--mut)}
+.link{color:var(--acc);font-weight:500}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.badge{display:inline-block;border-radius:10px;padding:0 8px;background:var(--soft);font-size:12px;font-weight:600;white-space:nowrap}
+.badge.good{background:var(--acc);color:#fff}
+.badge.warn{background:var(--card);box-shadow:inset 0 0 0 1.5px var(--strong);color:var(--strong)}
+h2{font-size:18px;margin:0}h3{font-size:14px;margin:0 0 8px}
+table.plain{width:100%;border-collapse:collapse;table-layout:fixed;overflow-wrap:anywhere}
+table.plain th{text-align:left;background:var(--head);color:var(--mut);font-weight:600;padding:7px 8px;vertical-align:bottom}
+table.plain td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+table.plain th:first-child,table.plain td:first-child{padding-left:var(--g)}
+table.plain th button{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+table.plain td button{white-space:normal;text-align:left}
+table.plain .r{text-align:right;font-variant-numeric:tabular-nums}
+.strip{display:flex;flex-wrap:wrap;column-gap:32px;row-gap:4px;padding:11px var(--g)}
+.strip b{font-size:18px;margin-right:6px}
+.tip{position:fixed;z-index:60;pointer-events:none;background:var(--ink);color:#fff;padding:4px 9px;border-radius:6px;font-size:13px;font-weight:500;max-width:220px;box-shadow:var(--shadow)}
+/* fades are applied to a whole layer, so overlapping parts never show through each other */
+.fade-in{animation:fade-in .16s ease-out}
+@keyframes fade-in{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.fade-in{animation:none}}

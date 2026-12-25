@@ -1,0 +1,479 @@
+import datetime as dt, io, os, re
+from pathlib import Path
+from fastapi import Body, Depends, FastAPI, HTTPException, Response
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.staticfiles import StaticFiles
+from openpyxl import Workbook
+from openpyxl.cell import WriteOnlyCell
+from psycopg.types.json import Jsonb
+from . import auth, data, rules
+from .db import tx, next_version
+
+app = FastAPI(title="C&B Company Intelligence", docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+
+TEXT = ["name", "district", "city", "pin", "address", "emails", "status", "entity_type", "website"]
+NUMBER = ["cap", "revenue", "profit", "ebitda", "employees"]
+LISTS = ["sectors", "subsectors"]
+TYPES = ["text", "number", "date", "dropdown", "yesno", "notes"]
+
+
+@app.middleware("http")
+async def headers(request, call_next):
+    r = await call_next(request)
+    r.headers["X-Content-Type-Options"] = "nosniff"
+    r.headers["X-Frame-Options"] = "DENY"
+    r.headers["Referrer-Policy"] = "no-referrer"
+    if request.url.path.startswith("/api/"):
+        r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+def bad(msg, code=400):
+    raise HTTPException(code, msg)
+
+
+# ---------- session and list ----------
+@app.get("/api/config")
+def config():
+    return {"mode": auth.MODE, "supabaseUrl": auth.SUPABASE_URL, "key": auth.KEY}
+
+
+@app.post("/api/login")
+def login(body: dict = Body(...)):
+    if auth.MODE != "local":
+        bad("Sign in through Supabase", 404)
+    return {"token": auth.local_login(str(body.get("email", "")), str(body.get("password", "")))}
+
+
+@app.get("/api/me")
+def me(u=Depends(auth.user)):
+    with tx() as c:
+        return {**u, "thresholds": data.thresholds(c),
+                "conflicts": c.execute("select count(*) n from cbci.conflict").fetchone()["n"]}
+
+
+@app.get("/api/snapshot")
+def snapshot(u=Depends(auth.user)):
+    s = data.snapshot()
+    return Response(s["gz"], media_type="application/json", headers={"Content-Encoding": "gzip"})
+
+
+@app.get("/api/changes")
+def changes(since: int, dataset: str, u=Depends(auth.user)):
+    with tx() as c:
+        if dataset != data.dataset_id(c):
+            return {"reset": True}
+        n = c.execute("select count(*) n from cbci.company where version > %s", (since,)).fetchone()["n"]
+        if n > 3000:
+            return {"reset": True}
+        cols = data.columns(c)
+        rows = data.rows_for(c, "where version > %s", (since,)) if n else []
+        return {"version": max([since] + [r["v"] for r in rows]), "rows": rows, "columns": cols}
+
+
+# ---------- company profile ----------
+def company_or_404(c, cid, lock=False):
+    r = c.execute("select * from cbci.company where id=%s" + (" for update" if lock else ""), (cid,)).fetchone()
+    return r or bad("Company not found", 404)
+
+
+def codissia_view(c, row, company=None):
+    cap = company["cap"] / 1e7 if company and company["cap"] is not None else None
+    return {**row, **rules.evaluate(row["fin"], row["entered"], cap, data.thresholds(c)), "ratios": rules.ratios(row["fin"])}
+
+
+# tags the source data often attaches to ordinary businesses; only used for peers if nothing else exists
+WEAK_TAGS = {"Foundations", "Nonprofits"}
+
+
+def peers(c, r, basis=None):
+    options = r["subsectors"] or r["sectors"]
+    if not options:
+        return None
+    col = "subsectors" if r["subsectors"] else "sectors"
+    tag = basis if basis in options else next((t for t in options if t not in WEAK_TAGS), options[0])
+    base = f"from cbci.company where {col} @> array[%s] and status='Active'"
+    rev = r["revenue"] if r["revenue"] and r["revenue"] > 0 else None
+    close = c.execute(
+        f"select id,name,district,revenue,profit,ebitda {base} and id<>%s and revenue>0 order by "
+        + ("abs(ln(revenue)-ln(%s)) + case when district=%s then 0 else 0.7 end limit 8" if rev else "revenue desc limit 8"),
+        (tag, r["id"], rev, r["district"]) if rev else (tag, r["id"])).fetchall()
+    stats = c.execute(f"""select count(*) companies,
+        count(*) filter (where inc >= current_date - interval '3 years') new3,
+        count(*) filter (where inc < current_date - interval '3 years' and inc >= current_date - interval '6 years') prev3,
+        count(*) filter (where revenue>0 and profit is not null) with_fin,
+        count(*) filter (where revenue>0 and profit>0) profitable,
+        percentile_cont(0.5) within group (order by profit/revenue) filter (where revenue>0 and profit is not null) median_margin
+        {base}""", (tag,)).fetchone()
+    mine = {"Revenue": rev, "Net profit": r["profit"], "Profit margin": r["profit"] / rev if rev and r["profit"] is not None else None}
+    exprs = {"Revenue": "revenue", "Net profit": "profit", "Profit margin": "profit/revenue"}
+    rank = []
+    for label, val in mine.items():
+        if val is None:
+            continue
+        x = c.execute(f"select count(*) n, count(*) filter (where {exprs[label]} < %s) below {base} and id<>%s and revenue>0 "
+                      f"and {exprs[label]} is not null", (val, tag, r["id"])).fetchone()
+        if x["n"]:
+            rank.append({"metric": label, "beats": x["below"] / x["n"], "of": x["n"]})
+    return {"basis": tag, "options": options, "close": close, "stats": stats, "rank": rank}
+
+
+@app.get("/api/companies/{cid}")
+def company(cid: int, basis: str | None = None, u=Depends(auth.user)):
+    with tx() as c:
+        r = company_or_404(c, cid)
+        cod = c.execute("select * from cbci.codissia where company_id=%s order by id", (cid,)).fetchall()
+        hist = c.execute("select * from cbci.history where company_id=%s or codissia_id = any(%s) order by id desc limit 100",
+                         (cid, [x["id"] for x in cod])).fetchall()
+        flags = []
+        if r["profit"] is not None and r["profit"] < 0:
+            flags.append("Loss in the latest year on record")
+        if r["status"] != "Active":
+            flags.append(f"Status at registrar: {r['status']}")
+        if r["active_loans"]:
+            flags.append(f"{int(r['active_loans'])} active loan(s)")
+        if r["rating"] and re.search(r"\bD\b|\bC\b", r["rating"]):
+            flags.append(f"Weak credit rating: {r['rating']}")
+        if r["fin_date"] is None:
+            flags.append("No financials on record")
+        elif r["fin_date"] < dt.date(dt.date.today().year - 2, 3, 31):
+            flags.append(f"Financials are old (as on {r['fin_date']:%b %Y})")
+        return {"company": r, "codissia": [codissia_view(c, x, r) for x in cod], "history": hist, "flags": flags,
+                "peers": peers(c, r, basis), "screen": data.rough_screen(r, data.thresholds(c), dt.date.today())}
+
+
+# ---------- editing ----------
+def clean(field, value, col=None):
+    if value in (None, ""):
+        if field == "name":
+            bad("Name cannot be empty")
+        return [] if field in LISTS else None
+    kind = col["type"] if col else ("number" if field in NUMBER else "list" if field in LISTS else "text")
+    if kind == "number":
+        try:
+            x = float(value)
+        except (TypeError, ValueError):
+            bad(f"{field}: enter a number")
+        if x != x or abs(x) > 1e16:
+            bad(f"{field}: number out of range")
+        return x
+    if kind == "list":
+        items = value if isinstance(value, list) else str(value).split(",")
+        return list(dict.fromkeys(str(t).strip()[:80] for t in items if str(t).strip()))[:20]
+    s = str(value).strip()[:5000 if kind == "notes" else 500]
+    if kind == "date":
+        try:
+            dt.date.fromisoformat(s)
+        except ValueError:
+            bad("Enter a date as YYYY-MM-DD")
+    if kind == "dropdown" and s not in col["options"]:
+        bad("Choose one of the listed options")
+    if kind == "yesno" and s not in ("Yes", "No"):
+        bad("Choose Yes or No")
+    return s
+
+
+def apply(c, cid, field, value, email, version):
+    """Write one field on a locked row and record it."""
+    r = company_or_404(c, cid)
+    if field.startswith("custom."):
+        key = field[7:]
+        col = c.execute("select * from cbci.custom_column where key=%s and not deleted", (key,)).fetchone() or bad("No such column")
+        value = clean(field, value, col)
+        old = r["custom"].get(key)
+        if old == value:
+            return False
+        custom = {**r["custom"], key: value}
+        if value is None:
+            del custom[key]
+        c.execute("update cbci.company set custom=%s, version=%s, updated_at=now() where id=%s", (Jsonb(custom), version, cid))
+    else:
+        if field not in TEXT + NUMBER + LISTS:
+            bad("This field cannot be edited")
+        value, old = clean(field, value), r[field]
+        if old == value:
+            return False
+        c.execute(f'update cbci.company set "{field}"=%s, overrides=array(select distinct unnest(overrides || %s::text)), '
+                  "version=%s, updated_at=now() where id=%s", (value, field, version, cid))
+    c.execute("insert into cbci.history(company_id,field,old,new,user_email) values(%s,%s,%s,%s,%s)",
+              (cid, field, Jsonb(old), Jsonb(value), email))
+    return True
+
+
+@app.patch("/api/companies/{cid}")
+def edit(cid: int, body: dict = Body(...), u=Depends(auth.user)):
+    edits = body.get("changes")
+    if not isinstance(edits, dict) or not edits:
+        bad("Nothing to change")
+    with tx() as c:
+        v = next_version(c)
+        r = company_or_404(c, cid, lock=True)
+        if body.get("version") != r["version"]:
+            bad("Someone else changed this company while you were editing. It has been reloaded; check and save again.", 409)
+        for f, val in edits.items():
+            apply(c, cid, f, val, u["email"], v)
+        return {"row": data.rows_for(c, "where id=%s", (cid,))[0]}
+
+
+def set_fin(c, cod_id, metric, year, value, email, v):
+    row = c.execute("select * from cbci.codissia where id=%s for update", (cod_id,)).fetchone() or bad("Not found", 404)
+    if metric not in rules.METRICS or year not in (0, 1, 2):
+        bad("Unknown figure")
+    value = clean("employees", value)
+    fin = row["fin"]
+    series = (list(fin.get(metric) or []) + [None] * 3)[:3]
+    old, series[year] = series[year], value
+    if old == value:
+        return row
+    fin[metric] = series
+    c.execute("update cbci.codissia set fin=%s, edited=true, entered=true, version=%s where id=%s", (Jsonb(fin), v, cod_id))
+    c.execute("insert into cbci.history(codissia_id,company_id,field,old,new,user_email) values(%s,%s,%s,%s,%s,%s)",
+              (cod_id, row["company_id"], f"fin.{metric}.{year}", Jsonb(old), Jsonb(value), email))
+    if row["company_id"]:
+        c.execute("update cbci.company set version=%s where id=%s", (v, row["company_id"]))
+    return row
+
+
+@app.patch("/api/codissia/{cod_id}/fin")
+def edit_fin(cod_id: int, body: dict = Body(...), u=Depends(auth.user)):
+    with tx() as c:
+        v = next_version(c)
+        row = c.execute("select version from cbci.codissia where id=%s for update", (cod_id,)).fetchone() or bad("Not found", 404)
+        if body.get("version") != row["version"]:
+            bad("Someone else changed these figures. They have been reloaded; check and save again.", 409)
+        set_fin(c, cod_id, body.get("metric"), body.get("year"), body.get("value"), u["email"], v)
+    return {"ok": True}
+
+
+@app.post("/api/history/{hid}/undo")
+def undo(hid: int, u=Depends(auth.user)):
+    with tx() as c:
+        v = next_version(c)
+        h = c.execute("select * from cbci.history where id=%s", (hid,)).fetchone() or bad("Not found", 404)
+        later = "The value has changed again since then. Undo the newer change first."
+        if h["field"].startswith("fin."):
+            _, metric, year = h["field"].split(".")
+            row = c.execute("select fin from cbci.codissia where id=%s", (h["codissia_id"],)).fetchone()
+            if (row["fin"].get(metric) or [None] * 3)[int(year)] != h["new"]:
+                bad(later, 409)
+            set_fin(c, h["codissia_id"], metric, int(year), h["old"], u["email"], v)
+        else:
+            r = company_or_404(c, h["company_id"], lock=True)
+            cur = r["custom"].get(h["field"][7:]) if h["field"].startswith("custom.") else r[h["field"]]
+            if cur != h["new"]:
+                bad(later, 409)
+            apply(c, h["company_id"], h["field"], h["old"], u["email"], v)
+    return {"ok": True}
+
+
+# ---------- custom columns ----------
+def options_of(body):
+    return list(dict.fromkeys(str(o).strip()[:80] for o in body.get("options") or [] if str(o).strip()))[:100]
+
+
+@app.post("/api/columns")
+def add_column(body: dict = Body(...), u=Depends(auth.user)):
+    label, kind, opts = str(body.get("label", "")).strip()[:40], body.get("type"), options_of(body)
+    if not label or kind not in TYPES:
+        bad("Give the column a name and a type")
+    if kind == "dropdown" and not opts:
+        bad("Add at least one option")
+    with tx() as c:
+        next_version(c)
+        if c.execute("select 1 from cbci.custom_column where lower(label)=lower(%s) and not deleted", (label,)).fetchone():
+            bad("A column with that name already exists")
+        n = c.execute("select count(*) n from cbci.custom_column").fetchone()["n"] + 1
+        key = f"c{n}_" + re.sub("[^a-z0-9]+", "_", label.lower())[:24]
+        c.execute("insert into cbci.custom_column(key,label,type,options,created_by) values(%s,%s,%s,%s,%s)",
+                  (key, label, kind, Jsonb(opts), u["email"]))
+    return {"key": key}
+
+
+@app.patch("/api/columns/{key}")
+def change_column(key: str, body: dict = Body(...), u=Depends(auth.admin)):
+    with tx() as c:
+        if str(body.get("label", "")).strip():
+            c.execute("update cbci.custom_column set label=%s where key=%s", (body["label"].strip()[:40], key))
+        if "options" in body:
+            c.execute("update cbci.custom_column set options=%s where key=%s and type='dropdown'", (Jsonb(options_of(body)), key))
+    data.invalidate()
+    return {"ok": True}
+
+
+@app.delete("/api/columns/{key}")
+def delete_column(key: str, u=Depends(auth.admin)):
+    with tx() as c:  # hidden, not erased, so the values can be recovered
+        c.execute("update cbci.custom_column set deleted=true where key=%s", (key,))
+    data.invalidate()
+    return {"ok": True}
+
+
+# ---------- IPO pipeline ----------
+@app.get("/api/ipo")
+def ipo(u=Depends(auth.user)):
+    with tx() as c:
+        t = data.thresholds(c)
+        rows = c.execute("""select k.*, m.cin, m.cap, m.district, m.custom from cbci.codissia k
+                            left join cbci.company m on m.id=k.company_id order by k.id""").fetchall()
+    out = []
+    for r in rows:
+        cap = r["cap"] / 1e7 if r["cap"] is not None else None
+        e = rules.evaluate(r["fin"], r["entered"], cap, t)
+        x = rules.ratios(r["fin"])
+        out.append({"id": r["id"], "company_id": r["company_id"], "name": r["name"], "cin": r["cin"], "sector": r["sector"],
+                    "district": r["district"], "custom": r["custom"] or {}, "contacts": len(r["contacts"]),
+                    "verdict": e["verdict"], "status": e["status"], "capital": e["capital"],
+                    "revenue": (r["fin"].get("revenue") or [None])[0], "growth": x["growth"][0],
+                    "ebitda_margin": x["ebitda_margin"][0], "pat_margin": x["pat_margin"][0]})
+    return out
+
+
+@app.get("/api/codissia/{cod_id}")
+def codissia_one(cod_id: int, u=Depends(auth.user)):
+    with tx() as c:
+        row = c.execute("select * from cbci.codissia where id=%s", (cod_id,)).fetchone() or bad("Not found", 404)
+        hist = c.execute("select * from cbci.history where codissia_id=%s order by id desc limit 50", (cod_id,)).fetchall()
+        return {"codissia": [codissia_view(c, row)], "history": hist}
+
+
+@app.post("/api/codissia/{cod_id}/link")
+def link(cod_id: int, body: dict = Body(...), u=Depends(auth.admin)):
+    with tx() as c:
+        v = next_version(c)
+        m = c.execute("select id from cbci.company where cin=%s", (str(body.get("cin", "")).strip().upper(),)).fetchone()
+        if not m:
+            bad("No company with that CIN", 404)
+        c.execute("update cbci.codissia set company_id=%s, version=%s where id=%s", (m["id"], v, cod_id))
+        c.execute("update cbci.company set version=%s where id=%s", (v, m["id"]))
+    return {"ok": True}
+
+
+# ---------- export ----------
+EXPORT = {"name": "Company", "cin": "CIN", "inc": "Incorporated", "entity_type": "Entity type", "status": "Status",
+          "district": "District", "city": "City", "pin": "PIN", "sectors": "Sector", "subsectors": "Sub-sector",
+          "cap": "Paid-up capital (INR)", "revenue": "Revenue (INR)", "profit": "Net profit (INR)",
+          "ebitda": "EBITDA (INR)", "emails": "Email", "address": "Address", "website": "Website"}
+
+
+@app.post("/api/export")
+def export(body: dict = Body(...), u=Depends(auth.user)):
+    if not u["can_export"]:
+        bad("Export is switched off for your account. Ask your Admin.", 403)
+    ids = [int(i) for i in body.get("ids", [])]
+    if not ids:
+        bad("Nothing to export")
+    with tx() as c:
+        rows = {r["id"]: r for r in c.execute("select * from cbci.company where id = any(%s)", (ids,))}
+        cols = data.columns(c)
+    wb = Workbook(write_only=True)
+    ws = wb.create_sheet("Companies")
+    ws.append(list(EXPORT.values()) + [x["label"] for x in cols])
+
+    def cell(v):
+        if isinstance(v, list):
+            v = ", ".join(v)
+        x = WriteOnlyCell(ws, value=v)
+        if isinstance(v, str):
+            x.data_type = "s"  # text stays text, even if it starts with "="
+        return x
+    for i in ids:
+        r = rows.get(i)
+        if r:
+            ws.append([cell(r[k]) for k in EXPORT] + [cell(r["custom"].get(x["key"])) for x in cols])
+    buf = io.BytesIO()
+    wb.save(buf)
+    return Response(buf.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="companies.xlsx"'})
+
+
+# ---------- saved views ----------
+@app.get("/api/views")
+def views(u=Depends(auth.user)):
+    with tx() as c:
+        return c.execute("select * from cbci.saved_view where owner=%s or shared order by name", (u["email"],)).fetchall()
+
+
+@app.post("/api/views")
+def add_view(body: dict = Body(...), u=Depends(auth.user)):
+    name = str(body.get("name", "")).strip()[:60]
+    if not name or not isinstance(body.get("state"), dict):
+        bad("Give the view a name")
+    with tx() as c:
+        c.execute("insert into cbci.saved_view(owner,name,shared,state) values(%s,%s,%s,%s)",
+                  (u["email"], name, bool(body.get("shared")), Jsonb(body["state"])))
+    return {"ok": True}
+
+
+@app.delete("/api/views/{vid}")
+def delete_view(vid: int, u=Depends(auth.user)):
+    with tx() as c:
+        c.execute("delete from cbci.saved_view where id=%s and (owner=%s or %s)", (vid, u["email"], u["role"] == "admin"))
+    return {"ok": True}
+
+
+# ---------- admin ----------
+@app.get("/api/admin")
+def admin_page(u=Depends(auth.admin)):
+    with tx() as c:
+        return {"users": c.execute("select email,name,role,can_export,active from cbci.app_user order by email").fetchall(),
+                "conflicts": c.execute("select x.*, m.name, m.cin from cbci.conflict x join cbci.company m on m.id=x.company_id "
+                                       "order by x.id limit 500").fetchall(),
+                "thresholds": data.thresholds(c)}
+
+
+@app.post("/api/admin/users")
+def save_user(body: dict = Body(...), u=Depends(auth.admin)):
+    email = str(body.get("email", "")).strip().lower()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        bad("Enter a valid email")
+    role = "admin" if body.get("role") == "admin" else "member"
+    active = bool(body.get("active", True))
+    if email == u["email"] and (role != "admin" or not active):
+        bad("You cannot remove your own Admin access")
+    with tx() as c:
+        c.execute("""insert into cbci.app_user(email,name,role,can_export,active) values(%s,%s,%s,%s,%s)
+                     on conflict(email) do update set name=excluded.name, role=excluded.role,
+                       can_export=excluded.can_export, active=excluded.active""",
+                  (email, str(body.get("name") or "")[:80], role, bool(body.get("can_export")), active))
+        if auth.MODE == "local" and body.get("password"):
+            if len(str(body["password"])) < 8:
+                bad("Password needs at least 8 characters")
+            c.execute("update cbci.app_user set password_hash=%s where email=%s", (auth.hash_password(str(body["password"])), email))
+    return {"ok": True}
+
+
+@app.post("/api/admin/thresholds")
+def save_thresholds(body: dict = Body(...), u=Depends(auth.admin)):
+    try:
+        t = {k: float(body[k]) for k in rules.DEFAULTS}
+    except (KeyError, TypeError, ValueError):
+        bad("Every threshold needs a number")
+    with tx() as c:
+        v = next_version(c)
+        c.execute("insert into cbci.setting values('thresholds',%s) on conflict(key) do update set value=excluded.value", (Jsonb(t),))
+        c.execute("insert into cbci.setting values('dataset_id',to_jsonb(md5(random()::text))) "
+                  "on conflict(key) do update set value=excluded.value")
+    data.invalidate()
+    return {"ok": True}
+
+
+@app.post("/api/admin/conflicts/{xid}")
+def resolve(xid: int, body: dict = Body(...), u=Depends(auth.admin)):
+    with tx() as c:
+        v = next_version(c)
+        x = c.execute("select * from cbci.conflict where id=%s", (xid,)).fetchone() or bad("Not found", 404)
+        if body.get("use") == "file":
+            r = company_or_404(c, x["company_id"], lock=True)
+            f, val = x["field"], x["file_value"]
+            c.execute(f'update cbci.company set "{f}"=%s, overrides=array_remove(overrides,%s), version=%s where id=%s',
+                      (val, f, v, x["company_id"]))
+            c.execute("insert into cbci.history(company_id,field,old,new,user_email) values(%s,%s,%s,%s,%s)",
+                      (x["company_id"], f, Jsonb(x["team_value"]), Jsonb(val), u["email"]))
+        c.execute("delete from cbci.conflict where id=%s", (xid,))
+    return {"ok": True}
+
+
+static = Path(os.environ.get("WEB_DIR", Path(__file__).resolve().parents[2] / "web" / "dist"))
+if static.exists():
+    app.mount("/", StaticFiles(directory=static, html=True), name="web")

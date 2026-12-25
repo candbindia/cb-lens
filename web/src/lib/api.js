@@ -1,0 +1,38 @@
+let config, session = JSON.parse(sessionStorage.getItem('cbci') || 'null')
+const keep = s => { session = s; s ? sessionStorage.setItem('cbci', JSON.stringify(s)) : sessionStorage.removeItem('cbci') }
+export const signedIn = () => !!session
+export const signOut = () => keep(null)
+
+async function getConfig() { return config ||= await (await fetch('/api/config')).json() }
+
+async function supabaseToken(grant, body) {
+  const r = await fetch(`${config.supabaseUrl}/auth/v1/token?grant_type=${grant}`, {
+    method: 'POST', headers: { apikey: config.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const j = await r.json()
+  if (!r.ok) throw new Error(j.error_description || j.msg || 'Sign-in failed')
+  keep({ token: j.access_token, refresh: j.refresh_token, expires: Date.now() + j.expires_in * 1000 })
+}
+
+export async function signIn(email, password) {
+  await getConfig()
+  if (config.mode === 'supabase') return supabaseToken('password', { email, password })
+  const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })
+  const j = await r.json()
+  if (!r.ok) throw new Error(j.detail || 'Sign-in failed')
+  keep({ token: j.token })
+}
+
+export async function api(path, method = 'GET', body, raw) {
+  if (!session) throw Object.assign(new Error('Please sign in'), { status: 401 })
+  if (session.refresh && Date.now() > session.expires - 60000) {
+    await getConfig()
+    await supabaseToken('refresh_token', { refresh_token: session.refresh }).catch(() => {})
+  }
+  const r = await fetch('/api' + path, { method, body: body && JSON.stringify(body),
+    headers: { Authorization: 'Bearer ' + session?.token, ...(body && { 'Content-Type': 'application/json' }) } })
+  if (!r.ok) {
+    const j = await r.json().catch(() => ({}))
+    throw Object.assign(new Error(typeof j.detail === 'string' ? j.detail : 'Something went wrong (' + r.status + ')'), { status: r.status })
+  }
+  return raw ? r.blob() : r.json()
+}
