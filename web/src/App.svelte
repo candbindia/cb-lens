@@ -8,6 +8,7 @@
   import Companies from './views/Companies.svelte'
   import Insights from './views/Insights.svelte'
   import Ipo from './views/Ipo.svelte'
+  import Listed from './views/Listed.svelte'
   import Admin from './views/Admin.svelte'
   import Profile from './views/Profile.svelte'
   import Skeleton from './parts/Skeleton.svelte'
@@ -74,7 +75,9 @@
       {#if app.view === 'home'}<Home />
       {:else if app.view === 'companies'}<Companies />
       {:else if app.view === 'insights'}<Insights />
-      {:else if app.view === 'ipo'}<Ipo />
+      {:else if app.view === 'ipo'}
+        <div class="subnav">{#each [['pipeline', 'Pipeline'], ['listed', 'Listed IPOs']] as [k, l]}<button class="btn" class:primary={app.ipoTab === k} aria-pressed={app.ipoTab === k} onclick={() => app.ipoTab = k}>{l}</button>{/each}</div>
+        {#if app.ipoTab === 'listed'}<Listed />{:else}<Ipo />{/if}
       {:else}<Admin />{/if}
     </main>
   </div>
@@ -96,6 +99,7 @@
   header input{color:var(--ink);flex:1;width:0;max-width:720px;padding:9px 12px;border-radius:9px}
   .who{margin-left:auto;color:oklch(90% .03 var(--h));overflow:hidden;text-overflow:ellipsis}
   @media (max-width:800px){header b,.who{display:none}}
+  .subnav{display:flex;gap:8px;align-items:center;height:46px;padding:0 var(--g)}
   main{flex:1;min-height:0;overflow:hidden auto}
   .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px var(--g);border-radius:8px;z-index:50;width:max-content;max-width:90vw;box-shadow:var(--shadow)}
 </style>

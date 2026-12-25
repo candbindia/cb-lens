@@ -319,6 +319,16 @@ def delete_column(key: str, u=Depends(auth.admin)):
 
 
 # ---------- IPO pipeline ----------
+@app.get("/api/listings")
+def listings(u=Depends(auth.user)):
+    with tx() as c:
+        # the file numbers its rows 1..n on each sheet, and rows are stored in file order
+        rows = c.execute("""select row_number() over (partition by board order by id) sno, board, name, company_id, listed_on,
+                              location, state, sector, subsector, industry, issue_size_cr size, pe, exchange, merchant_banker banker
+                            from cbci.ipo_listing order by id""").fetchall()
+    return [{**r, "listed_on": r["listed_on"] and r["listed_on"].isoformat()} for r in rows]
+
+
 @app.get("/api/ipo")
 def ipo(u=Depends(auth.user)):
     with tx() as c:
