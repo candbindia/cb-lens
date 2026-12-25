@@ -23,6 +23,16 @@ function index() {
   orders.clear()
   lower = D.name.map((n, i) => (n + ' ' + D.cin[i]).toLowerCase())
   rowOf = new Map(D.id.map((id, i) => [id, i]))
+  derive()
+}
+// figures worked out from the list: profit margin, and where each company's revenue ranks among all that have one (0 to 1)
+function derive() {
+  D.margin = D.revenue.map((r, i) => r > 0 && D.profit[i] !== null ? D.profit[i] / r : null)
+  D.rank = new Float32Array(D.n)
+  const some = []
+  for (let i = 0; i < D.n; i++) if (D.revenue[i] > 0) some.push(i)
+  some.sort((a, b) => D.revenue[a] - D.revenue[b])
+  some.forEach((i, k) => D.rank[i] = (k + 1) / some.length)
 }
 
 export async function load() {
@@ -54,7 +64,7 @@ export async function sync() {
     lower[i] = (r.name + ' ' + r.cin).toLowerCase()
   }
   D.version = c.version
-  if (c.rows.length) orders.clear()
+  if (c.rows.length) { orders.clear(); derive() }
   if (c.rows.length || colsChanged) { save(); return true }
   return false
 }
@@ -63,6 +73,7 @@ export const custom = (key, i) => D.custom[key]?.[i] ?? ''
 export const str = (col, i) => D[col].d[D[col].i[i]]
 export const tags = (col, i) => D[col].i[i].map(t => D[col].d[t])
 
+export const stage = i => str('ipo', i) || str('screen', i)
 // sorted row order per column; blanks always go last
 export function order(key, desc) {
   const id = key + desc
@@ -72,6 +83,7 @@ export function order(key, desc) {
     const k = key.slice(7), numeric = D.columns.find(c => c.key === k)?.type === 'number'
     val = i => { const v = D.custom[k]?.[i]; return v === undefined ? null : numeric ? +v : String(v).toLowerCase() }
   } else if (key === 'name') val = i => lower[i]
+  else if (key === 'stage') val = i => stage(i) || null
   else if (key === 'sectors' || key === 'subsectors') val = i => tags(key, i).join() || null
   else if (D[key]?.d) val = i => str(key, i) || null
   else val = i => D[key][i] === 0 && key === 'inc' ? null : D[key][i]

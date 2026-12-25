@@ -2,16 +2,26 @@
 
 Newest changes are at the top. "Admin" means only people with the Admin role see it.
 
-## 6. New look
+## 7. New design, part 1
+Replaces the earlier "new look" (6). Some "how to use it" notes further down describe screens as they were then.
+
 | Change | How to use it |
 |---|---|
-| One top bar | The side menu is gone, so tables get more width. Search is always in the bar (Ctrl + K) |
-| Home chart | Companies by incorporation year. Click a year, or use the arrow keys and Enter, to list its companies |
-| Active filters | Every filter that is on, ranges included, shows above the list. Click one to remove it, or **Clear all** |
-| Compare page | One row per measure instead of cards. Losses run left of a zero line in company vs company |
-| IPO pipeline | Counts have bars on one shared scale. Click one to filter |
-| Typeface | Anek Tamil, included with the app (free licence in web/src/fonts/OFL.txt) |
-| Change the colour | `--h` in web/src/app.css, then rebuild (see README.md) |
+| Market map | Opens first. Block size is number of companies, darker is higher median revenue. Switch to **Share in profit** |
+| Sector and district pages | Click a block or a district square, then **Open this sector** or **Open this district** |
+| Side menu | Market, Companies, IPO, Admin. **Sign out** is under your name at the top right |
+| Search from any page | Type a name and press Enter to open the first match (Ctrl + K) |
+| Company list | Ready-made lists and team views on the left. **All filters** opens every filter on the right |
+| Revenue bar in the list | Shows where a company ranks among all with revenue, not the amount |
+| Save view, Columns, Export | Buttons above the list. **Show trends** adds four small charts |
+| No matches | Names the filter that removes the most and offers to take it off |
+| Company page | Opens as a full page instead of a side panel. Esc or **Back** returns to the same place in the list |
+| Against the sector | Orange dot is the company, black line the median, blue the middle half of the sector |
+| Funding | On the company page when it is in the funding file: rounds, investors, founders. Debt and grants are listed apart |
+| Three-year figures | **Edit** → fill them in for any company, not only CODISSIA ones. It then joins the IPO pipeline |
+| Editing | Amounts are typed in ₹ Cr. Changed boxes show what they were. If a colleague saves first, you are told and your typing is kept |
+| Colours | Green is profit, red is loss, orange marks what to look at |
+| Phones | Same screens in one column, menu at the bottom |
 
 ## 5. Listed IPO cards and company comparison
 | Change | How to use it |
@@ -79,7 +89,7 @@ To install a new zip: press Ctrl+C in the server window, extract the zip over `D
 start the server again, then press Ctrl+F5 in the browser. Without the restart, new features answer "Not Found".
 
 ## Not done yet
-- Funding rounds, investors and founders are loaded but not shown on any screen.
+- New design, part 2: IPO pipeline, Listed IPOs, comparison, Admin and sign in still have the older layout.
 - Not online: it runs on one computer. Real Supabase and hosting are untested.
 - Company logo not added.
 

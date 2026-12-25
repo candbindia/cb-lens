@@ -28,15 +28,12 @@
 </section>
 
 <style>
-  section{padding:7px 20px 7px var(--page)}
-  .head{display:flex;justify-content:space-between;gap:8px;width:100%;font-weight:550}.head:hover{color:var(--acc)}.head>span:last-child{color:var(--mut)}.head span:first-child{overflow:hidden;text-overflow:ellipsis}.head b{color:var(--acc);margin-left:6px}
-  input[type=search]{width:100%;margin:6px 0}
+  section{padding:11px 0;border-top:1px solid var(--line)}
+  .head{display:flex;justify-content:space-between;gap:8px;width:100%;font-weight:600;text-align:left}.head:hover{color:var(--acc)}.head>span:last-child{color:var(--mut)}.head span:first-child{overflow:hidden;text-overflow:ellipsis}.head b{color:var(--acc);margin-left:6px}
+  input[type=search]{width:100%;margin:8px 0 2px}
   /* highlights stick out past the text, so the text stays on the same edge */
-  ul{list-style:none;margin:4px -8px 0;padding:2px 8px;max-height:220px;overflow:hidden auto}
-  label{display:flex;gap:6px;align-items:center;padding:3px 8px;margin:0 -8px;border-radius:4px}
-  label input{margin:0 2px 0 0}
-  label:hover{background:var(--soft)}
-  label:has(:checked){background:var(--soft);font-weight:650}
+  ul{list-style:none;margin:4px -8px 0;padding:2px 8px;max-height:236px;overflow:hidden auto}
+  label{display:flex;gap:9px;align-items:center;padding:4px 8px;margin:0 -8px;border-radius:4px}
+  label:hover{background:var(--panel)}label:has(:checked){background:var(--soft);font-weight:600}
   .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  small{font-size:13px;font-weight:500}
 </style>

@@ -6,7 +6,7 @@
   import Skeleton from '../parts/Skeleton.svelte'
 
   let data = $state.raw(null), busy = $state(false), error = $state(''), tries = $state(0)
-  let mode = $state(app.versus ? 'one' : 'sector'), pair = $state.raw(null), q = $state('')
+  let mode = $state(app.versus || app.compareMode === 'one' ? 'one' : 'sector'), pair = $state.raw(null), q = $state('')
   let by = $state(null), tag = $state(null), district = $state(false), similar = $state(false), latest = 0
   $effect(() => {
     app.rev; tries
@@ -92,7 +92,7 @@
           {/each}
         </div>
       {/if}
-    {:else if !data.by}<p class="panel">No sector is recorded for this company, so there is nothing to compare it with. Add one in its profile, under Overview, or compare it with one company.</p>
+    {:else if !data.by}<p class="panel">No sector is recorded for this company, so there is nothing to compare it with. Add one in its profile, with Edit, or compare it with one company.</p>
     {:else}
     <div class="panel controls">
       <div class="row"><div class="seg" role="group" aria-label="Compare by">{#each [['sector', 'Sector'], ['sub', 'Sub-sector']] as [k, l]}<button aria-pressed={data.by === k} disabled={!data.options[k].length} onclick={() => choose(k)}>{l}</button>{/each}</div>

@@ -123,7 +123,7 @@
 
 <style>
   .layout{display:grid;grid-template-columns:240px minmax(0,1fr);flex:1;min-height:0;margin-top:10px}
-  aside{overflow:hidden auto;background:var(--panel);padding:10px 0 24px}
+  aside{overflow:hidden auto;background:var(--panel);padding:10px 16px 24px var(--page)}
   .pad2{padding:6px 20px 6px var(--page);display:flex;flex-direction:column;gap:6px;align-items:flex-start}.pad2 input{width:100%}
   .range{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;padding:8px 20px 8px var(--page)}
   .range span{grid-column:1/-1;font-weight:550}.range input{width:100%;min-width:0}

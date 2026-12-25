@@ -1,48 +1,44 @@
 <script>
-  // horizontal bars (ranked) or columns (ordered). One series, one hue.
+  // horizontal bars (ranked) or columns (ordered). One series, one colour; the newest column can stand out.
   import { num } from '../lib/format.js'
   import { tip } from '../lib/tip.js'
-  let { title, note = '', data, onpick, columns = false, half = false } = $props()
+  let { title = '', note = '', data, onpick, columns = false, last = false, tall = 130, none = 'No data here.' } = $props()
   let table = $state(false)
-  const short = v => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + 'k' : v
   let max = $derived(Math.max(1, ...data.map(d => d[1])))
 </script>
 
-<div class="card pad" class:half>
-  <div class="row head"><h3>{title}</h3><button class="link" onclick={() => table = !table}>{table ? 'Chart' : 'Table'}</button></div>
-  {#if note}<div class="mut note">{note}</div>{/if}
-  {#if !data.length}<p class="mut">No data for these filters.</p>
+<section class="box">
+  <div class="head"><h3>{title}</h3>{#if note}<span class="mut">{note}</span>{/if}<button class="link" onclick={() => table = !table} aria-label="{table ? 'Chart' : 'Table'}: {title}">{table ? 'Chart' : 'Table'}</button></div>
+  {#if !data.length}<p class="mut">{none}</p>
   {:else if table}
     <table class="plain"><tbody>{#each data as [label, v]}<tr><td>{label}</td><td class="r">{num(v)}</td></tr>{/each}</tbody></table>
   {:else if columns}
-    <div class="cols">
-      {#each data as [label, v] (label)}
-        <button class="col" disabled={!onpick} onclick={() => onpick(label)} use:tip={`${label}: ${num(v)}`} aria-label="{label}: {v}">
-          <span class="plot"><span class="val">{short(v)}</span><span class="bar" style="height:{v / max * 85}%"></span></span><span class="x">{label}</span>
+    <div class="cols" class:many={data.length > 8}>
+      {#each data as [label, v], i (label)}
+        <button disabled={!onpick} onclick={() => onpick(String(label))} use:tip={`${label}: ${num(v)}`} aria-label="{label}: {num(v)}">
+          <b>{num(v)}</b><span class="bar" style="height:{v / max * tall}px;{last && i === data.length - 1 ? 'background:var(--hot)' : ''}"></span><span class="x mut">{label}</span>
         </button>
       {/each}
     </div>
   {:else}
     {#each data as [label, v] (label)}
       <button class="line" disabled={!onpick} onclick={() => onpick(label)} use:tip={`${label}: ${num(v)}`}>
-        <span class="l">{label}</span><span class="track"><span class="bar" style="width:{v / max * 100}%"></span></span><span class="v">{num(v)}</span>
+        <span class="l">{label}</span><span><span class="bar" style="width:{v / max * 100}%"></span></span><b>{num(v)}</b>
       </button>
     {/each}
   {/if}
-</div>
+</section>
 
 <style>
-  .head{justify-content:space-between}.head h3{margin:0}.note{margin:0 0 6px}
-  button:disabled{cursor:default;color:inherit}
-  .line{display:grid;grid-template-columns:minmax(90px,38%) 1fr 56px;gap:8px;width:100%;align-items:center;padding:3px 8px;margin:0 -8px;box-sizing:content-box;border-radius:4px;text-align:left}
-  .line:hover:not(:disabled),.col:hover:not(:disabled){background:var(--soft)}
-  .l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.v{text-align:right;font-variant-numeric:tabular-nums}
-  .track{height:12px}.track .bar{display:block;height:100%;background:var(--mid);border-radius:0 2px 2px 0;min-width:2px}
-  .cols{display:flex;gap:2px;align-items:stretch;margin-top:8px}
-  .col{flex:1;display:flex;flex-direction:column;gap:4px;min-width:0}
-  .val{font-size:13px;font-weight:600}
-  @media (max-width:600px){.col:nth-child(even) .val,.cols:has(.col:nth-child(12)) .col:nth-child(even) .x{visibility:hidden}}
-  .plot{height:150px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;border-bottom:1px solid var(--strong)}
-  .plot .bar{width:100%;max-width:56px;background:var(--mid);border-radius:2px 2px 0 0;min-height:1px}
-  .x{font-size:14px;font-weight:550;font-stretch:88%;line-height:1.2;color:var(--mut);white-space:normal;text-align:center}
+  .head{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;margin-bottom:8px}.head h3{margin:0}.head .link{margin-left:auto}
+  p{margin:0}button:disabled{cursor:default;color:inherit}
+  .line{display:grid;grid-template-columns:minmax(90px,40%) minmax(0,1fr) auto;gap:10px;width:calc(100% + 16px);margin:0 -8px;padding:4px 8px;border-radius:4px;align-items:center;text-align:left}
+  .line:hover:not(:disabled),.cols button:hover:not(:disabled){background:var(--soft)}
+  .l{overflow:hidden;text-overflow:ellipsis}.line b{min-width:44px;text-align:right}
+  .line .bar{display:block;height:13px;background:var(--mid);min-width:2px}
+  .cols{display:flex;gap:5px;align-items:flex-end;margin-top:12px}
+  .cols button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;font-size:13px;border-radius:3px}
+  .cols b{font-stretch:88%}.cols .bar{width:100%;background:var(--mid);min-height:1px}
+  .x{height:36px;padding-top:5px;line-height:1.2;white-space:normal;text-align:center;font-stretch:88%}.many .x{height:22px}
+  @media (max-width:620px){.many button:not(:last-child) b,.many button:nth-child(even) .x{visibility:hidden}.many b,.many .x{white-space:nowrap}}
 </style>

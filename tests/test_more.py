@@ -18,7 +18,7 @@ with sync_playwright() as p:
     a.click("nav button:has-text('Companies')")
     def add(label, kind):
         a.click("button:has-text('Columns')"); a.fill("input[placeholder^='Column name']", label)
-        a.select_option("select[aria-label='Column type']", kind); a.click("button:has-text('Add column')"); a.wait_for_timeout(1000); a.click("button:has-text('Columns')")
+        a.select_option("select[aria-label='Column type']", kind); a.click("button:has-text('Add column')"); a.wait_for_timeout(1000); a.keyboard.press('Escape')
     add("Score", "number"); add("Next call", "date"); add("Remarks", "notes")
     a.fill("header input", "SHANTHI GEARS"); a.wait_for_timeout(400)
     cells = a.locator(".body .tr").first.locator("button.editable")
@@ -26,13 +26,13 @@ with sync_playwright() as p:
     cells.nth(0).click(); a.locator(".body input[type=number]").fill("42"); a.keyboard.press("Enter"); a.wait_for_timeout(900)
     cells.nth(1).click(); a.locator(".body input[type=date]").fill("2027-01-15"); a.keyboard.press("Enter"); a.wait_for_timeout(900)
     row = a.locator(".body .tr").first.inner_text(); check("number and date saved from the table", "42" in row and "2027-01-15" in row)
-    a.locator(".body button.name").first.click(); a.wait_for_selector("aside .tabs"); a.click("button:has-text('Edit')")
-    a.get_by_label("Remarks").fill("met the MD\nsecond line"); a.click("button:has-text('Save changes')"); a.wait_for_timeout(1000)
-    check("long notes saved on profile", "second line" in a.inner_text("aside .content"))
-    a.keyboard.press("Escape"); a.fill("header input", "")
-    a.get_by_label("Score from").fill("40"); a.wait_for_timeout(400); check("number column range filter", a.inner_text(".count b") == "1")
+    a.locator(".body button.name").first.click(); a.wait_for_selector("#p-notes textarea")
+    a.get_by_label("Remarks").fill("met the MD\nsecond line"); a.click("button:has-text('Save notes')"); a.wait_for_timeout(1000)
+    check("long notes saved on the company page", "second line" in a.inner_text("#p-history"))
+    a.keyboard.press("Escape"); a.wait_for_selector(".count"); a.fill("header input", "")
+    a.click("button:has-text('All filters')"); a.get_by_label("Score from").fill("40"); a.wait_for_timeout(400); check("number column range filter", a.inner_text(".count b") == "1")
     a.click("button:has-text('Save view')"); a.fill("input[placeholder='Name this view']", "Scored"); a.check("text=Share with the team"); a.click("form.pop button:has-text('Save')"); a.wait_for_timeout(700)
-    m.reload(); m.wait_for_selector("nav"); m.click("button.link:has-text('Scored')"); m.wait_for_timeout(500)
+    m.reload(); m.wait_for_selector("nav"); m.click("nav button:has-text('Companies')"); m.click(".tree button:has-text('Scored')"); m.wait_for_timeout(500)
     check("shared view opens for a colleague", m.inner_text(".count b") == "1")
     a.click("nav button:has-text('Admin')"); a.wait_for_selector("input[aria-label='Column name']")
     f = a.locator("input[aria-label='Column name']").first; f.fill("Fit score"); f.press("Tab"); a.wait_for_timeout(1000)
@@ -41,7 +41,7 @@ with sync_playwright() as p:
     m.wait_for_timeout(6000); check("removed column disappears", "Next call" not in m.inner_text(".th"))
     cap = a.get_by_label("Mainboard: 3-year average EBITDA")
     def mainboard():
-        a.click("nav button:has-text('Home')"); a.wait_for_timeout(1500); t = a.locator(".cards button", has_text="Mainboard-scale").inner_text(); a.click("nav button:has-text('Admin')"); return t
+        a.click("nav button:has-text('Companies')"); a.wait_for_timeout(1500); t = a.locator(".tree button", has_text="Mainboard-scale").inner_text(); a.click("nav button:has-text('Admin')"); return t
     before = mainboard(); cap.fill("100"); a.click("button:has-text('Save thresholds')"); a.wait_for_timeout(5000); after = mainboard()
     check("threshold change re-screens companies", before != after, (before, after))
     a.wait_for_selector("input[aria-label='Column name']"); cap.fill("15"); a.click("button:has-text('Save thresholds')"); a.wait_for_timeout(4000)
@@ -52,12 +52,12 @@ with sync_playwright() as p:
       for (let k = 1; k <= 30; k++) { const t = performance.now(); box.scrollTop = k * 36000; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); out.push(performance.now() - t) }
       out.sort((a, b) => a - b); return [out[15], out[28], document.querySelectorAll('.body .tr').length] }""")
     print("scroll jump median/95th ms, rows drawn:", ms)
-    for label in ["Paid-up capital", "Revenue", "Sector", "Company"]:
+    for label in ["District", "Revenue", "Sector", "Company"]:
         t = a.evaluate("""async l => { const h = [...document.querySelectorAll('.th button')].find(b => b.textContent.startsWith(l)); const t = performance.now(); h.click(); await new Promise(r => requestAnimationFrame(() => setTimeout(r))); return performance.now() - t }""", label)
         print("sort by", label, round(t), "ms")
     a.set_viewport_size({"width": 1366, "height": 768}); a.screenshot(path="/tmp/s/narrow.png")
-    a.click("nav button:has-text('Insights')"); a.wait_for_selector(".heat"); a.screenshot(path="/tmp/s/insights_all.png", full_page=True)
-    t = a.evaluate("""async () => { const t = performance.now(); document.querySelector('button.line').click(); await new Promise(r => requestAnimationFrame(() => setTimeout(r))); return performance.now() - t }""")
+    a.click("nav button:has-text('Market')"); a.wait_for_selector(".tiles")
+    t = a.evaluate("""async () => { const t = performance.now(); document.querySelectorAll('.seg button')[1].click(); await new Promise(r => requestAnimationFrame(() => setTimeout(r))); return performance.now() - t }""")
     print("chart click to redraw", round(t), "ms")
     check("no script errors", not a.errors and not m.errors, a.errors + m.errors)
     b.close()

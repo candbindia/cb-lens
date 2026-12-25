@@ -41,7 +41,7 @@
       <tbody>
         {#each shown as r (r.id)}
           <tr>
-            <td><button class="link" onclick={() => openProfile(r.company_id ? { id: r.company_id, tab: 'IPO' } : { cod: r.id })}>{r.name}</button>
+            <td><button class="link" onclick={() => openProfile(r.company_id ? { id: r.company_id, part: 'ipo' } : { cod: r.id })}>{r.name}</button>
               {#if !r.company_id}<span class="mut">unmatched</span>{/if}</td>
             <td>{label(r)}{#if r.capital.startsWith('Above')} <span class="mut">{r.capital}</span>{/if}</td>
             <td>{#if r.status}<span class:sure={r.status === 'Eligible'}>{r.status}</span>{/if}</td>

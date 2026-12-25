@@ -3,8 +3,9 @@ const n = (x, d) => x.toLocaleString('en-IN', { maximumFractionDigits: d })
 export function money(v) {   // rupees
   if (v === null || v === undefined) return 'n/a'
   const a = Math.abs(v), s = v < 0 ? '−' : ''
-  return s + (a >= 1e7 ? '₹' + n(a / 1e7, 1) + ' Cr' : a >= 1e5 ? '₹' + n(a / 1e5, 1) + ' L' : '₹' + n(a, 0))
+  return s + (a >= 1e7 ? '₹' + n(a / 1e7, a >= 1e10 ? 0 : 1) + ' Cr' : a >= 1e5 ? '₹' + n(a / 1e5, 1) + ' L' : '₹' + n(a, 0))
 }
+export const short = v => v >= 1e5 ? '₹' + n(v / 1e5, 1) + ' lakh Cr' : '₹' + n(v, 0) + ' Cr'   // crores
 export const pct = v => v === null || v === undefined ? 'n/a' : n(v * 100, 1).replace('-', '−') + '%'
 export const date = v => {
   if (!v) return 'n/a'

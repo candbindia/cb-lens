@@ -43,8 +43,12 @@ def spread(values, mine, kind):
     for x in values:
         bars[place(x)] += 1
     edges = [back(a + (b - a) * i / BINS) for i in range(BINS + 1)]
+    # the same scale as positions from 0 to 1, for the strip on the company page
+    spot = lambda x: round(min(1, max(0, (there(x) - a) / (b - a))), 4)
     return {"bars": bars, "edges": edges, "mine": None if mine is None else place(mine),
-            "median": place(quantile(values, 0.5))}
+            "median": place(quantile(values, 0.5)),
+            "strip": {"low": spot(quantile(values, 0.25)), "mid": spot(quantile(values, 0.5)), "high": spot(quantile(values, 0.75)),
+                      "mine": None if mine is None else spot(mine)}}
 
 
 def build(c, r, by=None, tag=None, district=False, similar=False):

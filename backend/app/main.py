@@ -9,6 +9,7 @@ from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 from psycopg.types.json import Jsonb
 from . import auth, compare, data, rules, upload
+import load
 from .db import tx, next_version
 
 @asynccontextmanager
@@ -155,14 +156,19 @@ def company(cid: int, basis: str | None = None, u=Depends(auth.user)):
         if r["status"] != "Active":
             flags.append(f"Status at registrar: {r['status']}")
         if r["active_loans"]:
-            flags.append(f"{int(r['active_loans'])} active loan(s)")
+            flags.append(f"{int(r['active_loans'])} active {'loan' if int(r['active_loans']) == 1 else 'loans'}")
         if r["rating"] and re.search(r"\bD\b|\bC\b", r["rating"]):
             flags.append(f"Weak credit rating: {r['rating']}")
         if r["fin_date"] is None:
             flags.append("No financials on record")
         elif r["fin_date"] < dt.date(dt.date.today().year - 2, 3, 31):
             flags.append(f"Financials are old (as on {r['fin_date']:%b %Y})")
-        return {"company": r, "codissia": [codissia_view(c, x, r) for x in cod], "history": hist, "flags": flags,
+        funded = c.execute("""select stage, description, founders, equity_cr, valuation_cr, tracxn_url from cbci.funded_company
+                              where company_id=%s order by id limit 1""", (cid,)).fetchone()
+        rounds = c.execute("""select on_date, round, equity, amount_cr, investors, post_money_cr, source_link from cbci.funding_round
+                              where company_id=%s order by on_date desc nulls last, id""", (cid,)).fetchall()
+        return {"funding": {"about": funded, "rounds": rounds} if funded or rounds else None,
+                "company": r, "codissia": [codissia_view(c, x, r) for x in cod], "history": hist, "flags": flags,
                 "peers": peers(c, r, basis), "screen": data.rough_screen(r, data.thresholds(c), dt.date.today())}
 
 
@@ -265,7 +271,39 @@ def edit_fin(cod_id: int, body: dict = Body(...), u=Depends(auth.user)):
         row = c.execute("select version from cbci.codissia where id=%s for update", (cod_id,)).fetchone() or bad("Not found", 404)
         if body.get("version") != row["version"]:
             bad("Someone else changed these figures. They have been reloaded; check and save again.", 409)
-        set_fin(c, cod_id, body.get("metric"), body.get("year"), body.get("value"), u["email"], v)
+        for x in figures(body):
+            set_fin(c, cod_id, x.get("metric"), x.get("year"), x.get("value"), u["email"], v)
+    return {"ok": True}
+
+
+def figures(body):
+    """One figure, or several saved together."""
+    many = body.get("figures")
+    if many is None:
+        return [body]
+    if not isinstance(many, list) or not many or len(many) > 18 or not all(isinstance(x, dict) for x in many):
+        bad("Nothing to change")
+    return many
+
+
+@app.post("/api/companies/{cid}/figures")
+def start_figures(cid: int, body: dict = Body(...), u=Depends(auth.user)):
+    """Three-year figures for a company that is not in the CODISSIA file yet. It then joins the IPO pipeline."""
+    many = figures(body)
+    with tx() as c:
+        v = next_version(c)
+        r = company_or_404(c, cid, lock=True)
+        if c.execute("select 1 from cbci.codissia where company_id=%s", (cid,)).fetchone():
+            bad("Someone else has just added figures for this company. It has been reloaded; check and save again.", 409)
+        # the key the CODISSIA loader would use, so a later file updates this row instead of adding a second one
+        key = f"{load.norm(r['name'])}#1"
+        if c.execute("select 1 from cbci.codissia where key=%s", (key,)).fetchone():
+            key = f"company:{cid}"
+        cod = c.execute("insert into cbci.codissia(key,company_id,name,sector,edited,entered,version) values(%s,%s,%s,%s,true,true,%s) returning id",
+                        (key, cid, r["name"], (r["sectors"] or [None])[0], v)).fetchone()["id"]
+        for x in many:
+            set_fin(c, cod, x.get("metric"), x.get("year"), x.get("value"), u["email"], v)
+        c.execute("update cbci.company set version=%s where id=%s", (v, cid))
     return {"ok": True}
 
 
