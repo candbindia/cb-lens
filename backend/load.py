@@ -100,11 +100,16 @@ def read_master(path, report=None):
     # the tab has been renamed between versions, so find it by its columns
     for row in table(sheet_with(path, "CIN / Entity ID"), "CIN / Entity ID"):
         rec = [fn(row[h]) for _, h, fn in FIELDS]
-        if rec[0] and rec[1]:
-            for _, h, fn in FIELDS:
-                unreadable(report, h, row["__row__"], row[h], fn)
-            yield rec
-
+        rec[0] = (rec[0] or "").upper().replace(" ", "")
+        why = ("no CIN" if not rec[0] else "no company name" if not rec[1]
+               else None if CIN.match(rec[0]) or FOREIGN.match(rec[0]) else f"{rec[0]} is not a valid CIN")
+        if why:
+            if report is not None:
+                report.setdefault("skipped", []).append(f"row {row['__row__']}: {why}")
+            continue
+        for _, h, fn in FIELDS:
+            unreadable(report, h, row["__row__"], row[h], fn)
+        yield rec
 
 def load_master(c, path, say=print, report=None):
     q = lambda names: ",".join(f'"{n}"' for n in names)
