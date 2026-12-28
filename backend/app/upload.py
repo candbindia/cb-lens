@@ -95,6 +95,9 @@ def scan(kind, path, report):
 
 def warnings_from(report):
     out = list(report.get("warnings", []))
+    skipped = report.get("skipped", [])
+    if skipped:
+        out.insert(0, f"{len(skipped):,} row(s) will not be loaded: {'; '.join(skipped[:10])}{'…' if len(skipped) > 10 else ''}")
     bad = report.get("unreadable", [])
     by_column = {}
     for column, row, raw in bad:
