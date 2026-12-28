@@ -68,6 +68,7 @@ FIELDS = [("cin", "CIN / Entity ID", text), ("name", "Legal Entity Name", text),
           ("website", "Website", website), ("tracxn_url", "Tracxn Profile", text)]
 COLS = [f[0] for f in FIELDS]
 
+FIGURES = ("revenue","profit","ebitda","fin_date")
 
 def table(ws, key):
     """Rows as dicts, starting after the row that holds the column names."""
@@ -114,6 +115,14 @@ def load_master(c, path, say=print, report=None):
         for rec in read_master(path, report):
             cp.write_row(rec)
             n += 1
+        # a blank cell in the file keeps what we already have
+    keep = ",".join(f'"{n}" = coalesce(nullif(i."{n}", \'{{}}\'), k."{n}")' if n in ("sectors", "subsectors")
+                    else f'"{n}" = coalesce(i."{n}", k."{n}")' for n in COLS if n not in ("cin", *FIGURES))
+    c.execute(f"update incoming i set {keep} from cbci.company k where k.cin = i.cin")
+    # one year's figures belong together: keep the old ones only when the file has none at all
+    old = ",".join(f"{n} = k.{n}" for n in FIGURES)
+    none = " and ".join(f"i.{n} is null" for n in FIGURES)
+    c.execute(f"update incoming i set {old} from cbci.company k where k.cin = i.cin and {none}")
     # where a company is listed twice, the later row wins
     latest = "(select distinct on (cin) * from incoming order by cin, id desc) i"
     if report is not None:
