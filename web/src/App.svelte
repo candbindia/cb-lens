@@ -1,6 +1,6 @@
 <script>
   import { onMount } from 'svelte'
-  import { api, signedIn, signOut } from './lib/api.js'
+  import { api, signedIn, signOut, canChangePassword } from './lib/api.js'
   import { load, sync, forget } from './lib/store.js'
   import { app, go, back, resetTrail, toast, openIpo, openAdmin } from './lib/state.svelte.js'
   import Login from './views/Login.svelte'
@@ -13,11 +13,12 @@
   import More from './views/More.svelte'
   import Search from './parts/Search.svelte'
   import Skeleton from './parts/Skeleton.svelte'
+  import ChangePassword from './parts/ChangePassword.svelte'
   import Status from './parts/Status.svelte'
   import { D } from './lib/store.js'
   import { num } from './lib/format.js'
 
-  let ready = $state(false), authed = $state(signedIn()), error = $state(''), menu = $state(false), search = $state(), link = $state('live'), room = $state(innerWidth)
+  let ready = $state(false), authed = $state(signedIn()), error = $state(''), menu = $state(false), ownPassword = $state(false), changing = $state(false), search = $state(), link = $state('live'), room = $state(innerWidth)
   // wide or icons only: the person's choice is remembered, and a big screen starts wide
   let choice = $state((() => { try { return localStorage.getItem('cbci-side') } catch { return null } })())
   let wide = $derived(room > 1100 && (choice ? choice === 'wide' : room >= 1600))
@@ -28,7 +29,7 @@
     try {
       app.me = await api('/me')
       await load()
-      app.rev++; ready = true; authed = true; link = 'live'
+      app.rev++; ready = true; authed = true; link = 'live'; ownPassword = await canChangePassword()
     } catch (e) {
       if (e.status === 401 || e.status === 403) { if (e.status === 403) toast(e.message); signOut(); await forget(); authed = false }
       else error = e.message
@@ -109,6 +110,7 @@
           <button aria-expanded={menu} title={app.me.email} onclick={() => menu = !menu}><i aria-hidden="true">{(app.me.name || app.me.email)[0].toUpperCase()}</i><span>{app.me.name || app.me.email.split('@')[0]}</span></button>
           {#if menu}<div class="pop fade-in"><div class="who"><b>{app.me.email}</b><span class="mut">{app.me.role === 'admin' ? 'Admin' : 'Member'}{app.me.can_export ? ', can export' : ''}</span></div>
             {#if app.me.role === 'admin'}<button onclick={() => to('people')}>People and roles</button><button onclick={() => to('rules')}>IPO rules</button>{/if}
+            {#if ownPassword}<button onclick={() => { menu = false; changing = true }}>Change password</button>{/if}
             <button class="out" onclick={leave}>Sign out</button></div>{/if}
         </div>
       </header>
@@ -118,13 +120,14 @@
         {:else if app.view === 'ipo'}
           {#if app.ipoTab === 'listed'}<Listed />{:else}<Ipo />{/if}
         {:else if app.view === 'compare'}{#key app.compare}<Compare />{/key}
-        {:else if app.view === 'more'}<More onleave={leave} {link} />
+        {:else if app.view === 'more'}<More onleave={leave} {link} onpassword={ownPassword ? () => changing = true : null} />
         {:else}<Admin />{/if}
       </main>
       <footer class={link}><Status {link} /></footer>
     </div>
   </div>
 {/if}
+{#if changing && app.me}<ChangePassword onclose={() => changing = false} />{/if}
 {#if app.toast}<div class="toast fade-in" role="status">{app.toast}</div>{/if}
 
 <style>

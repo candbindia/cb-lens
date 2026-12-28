@@ -2,6 +2,12 @@
 
 Newest changes are at the top. "Admin" means only people with the Admin role see it.
 
+## 14. Ready to go online
+- `go-online.ps1` copies the data from this PC to Supabase and checks that both sides match. `backup.ps1` saves a copy of the online data.
+- `railway.json` tells Railway how to build and check the app. The steps are in README, "Putting it online".
+- **Change password** in the menu under your name, once the app is online.
+- The page may now only run its own code and talk to its own server and Supabase.
+
 ## 13. Add a company by hand
 - **Add company** on the Companies page. Only the name and CIN are needed. The year and type are filled in from the CIN.
 - A CIN that is already in the list is refused, with a link to that company. A similar name only warns.

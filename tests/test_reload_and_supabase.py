@@ -45,20 +45,25 @@ check("differences are listed", sorted(x[0] for x in q("select field from cbci.c
 
 # stand-in for Supabase Auth
 calls = {"password": 0, "refresh_token": 0}
+PW = {}   # passwords people changed; everyone starts with stand-in-pass
 class Fake(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def send(self, code, body):
         self.send_response(code); self.send_header("Content-Type", "application/json")
-        self.send_header("Access-Control-Allow-Origin", "*"); self.send_header("Access-Control-Allow-Headers", "apikey,content-type,authorization")
+        self.send_header("Access-Control-Allow-Origin", "*"); self.send_header("Access-Control-Allow-Headers", "apikey,content-type,authorization"); self.send_header("Access-Control-Allow-Methods", "GET,POST,PUT")
         self.end_headers(); self.wfile.write(json.dumps(body).encode())
     def do_OPTIONS(self): self.send(200, {})
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         grant = self.path.split("grant_type=")[1]
-        if grant == "password" and body.get("password") != "stand-in-pass": return self.send(400, {"error_description": "Invalid login credentials"})
+        if grant == "password" and body.get("password") != PW.get(body.get("email"), "stand-in-pass"): return self.send(400, {"error_description": "Invalid login credentials"})
         calls[grant] += 1
         email = body.get("email") or body["refresh_token"].split(":")[1]
         self.send(200, {"access_token": "tok:" + email, "refresh_token": "ref:" + email, "expires_in": 62})
+    def do_PUT(self):
+        t = self.headers.get("Authorization", "")[7:]; body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if not t.startswith("tok:"): return self.send(401, {})
+        PW[t[4:]] = body["password"]; self.send(200, {})
     def do_GET(self):
         t = self.headers.get("Authorization", "")[7:]
         if not t.startswith("tok:"): return self.send(401, {})
@@ -78,6 +83,16 @@ try:
         x = sign_in("stranger@cbci.test"); x.wait_for_timeout(1500); check("signed in at Supabase but not invited: no access", x.locator("nav").count() == 0)
         a = sign_in("admin@cbci.test"); a.wait_for_selector("nav"); check("Supabase-mode sign in", True)
         a.wait_for_timeout(7000); check("session is renewed automatically", calls["refresh_token"] >= 1 and a.locator("nav").count() == 1, calls)
+        # a person changes their own password
+        blocked = []; a.on("console", lambda m: blocked.append(m.text) if "Content Security Policy" in m.text else None)
+        def change(now, new, again=None):
+            a.click(".me button"); a.click("button:has-text('Change password')")
+            for l, v in (("Current password", now), ("New password", new), ("New password again", again or new)): a.get_by_label(l, exact=True).fill(v)
+            a.click("dialog .primary"); a.wait_for_timeout(700)
+        change("wrong-one", "a-new-pass-1"); check("wrong current password refused", "not right" in a.inner_text("dialog [role=alert]")); a.keyboard.press("Escape")
+        change("stand-in-pass", "a-new-pass-1", "a-new-pass-2"); check("two different new passwords refused", "not the same" in a.inner_text("dialog [role=alert]")); a.click("dialog button:has-text('Cancel')")
+        change("stand-in-pass", "a-new-pass-1"); check("password changed", a.locator("dialog").count() == 0 and PW.get("admin@cbci.test") == "a-new-pass-1")
+        x = sign_in("admin@cbci.test"); x.wait_for_selector("[role=alert]"); y = sign_in("admin@cbci.test", "a-new-pass-1"); y.wait_for_selector("nav"); check("only the new one works", True)
         a.click("nav button:has-text('Admin')"); a.click("nav button:has-text('Differences')"); a.wait_for_selector("button:has-text('Use file')")
         a.locator(".diff", has_text="Revenue").locator("button:has-text('Use file')").click(); a.wait_for_timeout(1000)
         a.locator(".diff", has_text="City").locator("button:has-text('Keep ours')").click(); a.wait_for_timeout(1000)
@@ -86,6 +101,7 @@ try:
         a.click("nav button:has-text('People')"); a.get_by_label("Email", exact=True).fill("new@cbci.test"); a.click("button:has-text('Add person')"); a.wait_for_timeout(1000)
         check("Admin adds a person", q("select role from cbci.app_user where email='new@cbci.test'") == [("member",)])
         check("unconfirmed email refused", sign_in("unconfirmed@cbci.test").locator("nav").count() == 0)
+        check("the page's safety rules block nothing it needs", not blocked, blocked)
         b.close()
 finally:
     server.terminate(); server.wait(); fake.shutdown()

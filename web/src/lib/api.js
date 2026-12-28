@@ -22,6 +22,15 @@ export async function signIn(email, password) {
   keep({ token: j.token })
 }
 
+// with Supabase each person can change their own password; in local mode an Admin sets it
+export const canChangePassword = async () => (await getConfig()).mode === 'supabase'
+export async function changePassword(email, now, next) {
+  await getConfig()
+  await supabaseToken('password', { email, password: now }).catch(() => { throw new Error('Your current password is not right') })
+  const r = await fetch(`${config.supabaseUrl}/auth/v1/user`, { method: 'PUT', headers: { apikey: config.key, 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.token }, body: JSON.stringify({ password: next }) })
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.msg || j.message || j.error_description || 'The password could not be changed') }
+}
+
 export async function api(path, method = 'GET', body, raw) {
   if (!session) throw Object.assign(new Error('Please sign in'), { status: 401 })
   if (session.refresh && Date.now() > session.expires - 60000) {

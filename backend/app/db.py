@@ -14,7 +14,8 @@ def pool():
         if not URL:
             raise RuntimeError("DATABASE_URL is not set")
         # prepare_threshold=None keeps Supabase's connection pooler happy
-        _pool = ConnectionPool(URL, min_size=1, max_size=8, open=True,
+        # an online database closes quiet connections; each one is checked before use, so nobody meets a dead one
+        _pool = ConnectionPool(URL, min_size=1, max_size=8, open=True, check=ConnectionPool.check_connection,
                                kwargs={"row_factory": dict_row, "prepare_threshold": None})
         atexit.register(_pool.close)
     return _pool

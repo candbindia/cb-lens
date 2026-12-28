@@ -41,21 +41,32 @@ On macOS or Linux, use `export NAME=value` and `python` in place of the lines ab
 To rebuild the screens after a change: `cd web`, `npm ci`, `npm run build`.
 Local mode refuses to run against a remote database.
 
-## Connect Supabase (you do this; nothing in your account has been changed)
-1. Create a project (a region in India keeps it quick).
-2. Authentication settings: **turn off public sign-ups**.
-3. Authentication > Users: add each person with a password, with the email marked confirmed.
-4. Copy the *session pooler* connection string, the project URL and the publishable key.
-5. Set `DATABASE_URL`, `AUTH_MODE=supabase`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`.
-6. Run `load.py` as above, with your own email as `--admin`.
-7. In the app, Admin > People: add the same emails. Someone with a Supabase login who is not on this list gets nothing.
+## Putting it online (Supabase + Railway)
+You do these steps in your own accounts. Never paste a password, key or database line into a chat or a file in this folder.
 
-The tables live in a schema called `cbci`, which Supabase's public API does not expose. Do not add it to
-the exposed schemas.
+**A. Supabase: database and sign-in**
+1. New project, region Singapore. For the database password use Generate, and keep it in a password manager.
+2. Authentication > Sign In / Providers: turn **off** "Allow new users to sign up".
+3. Authentication > Users > Add user > Create new user: the same email you use in the app here, a strong password, Auto Confirm ticked.
+4. Connect > Session pooler: copy the line. On this PC run `.\go-online.ps1` and paste it.
+   It copies the tables and compares both sides. It never changes the database on this PC.
 
-## Putting it on a server
-`Dockerfile` builds one service that serves both the screens and the API. Use HTTPS (most hosts give it
-to you), set the four variables there, and keep the address private to the team.
+**B. Railway: the app**
+1. New project > Deploy from GitHub repo > `cb-lens`, branch `main`. It finds the `Dockerfile` by itself.
+2. Variables: `DATABASE_URL` (run `.\copy-url.ps1`, then paste), `AUTH_MODE` = `supabase`,
+   `SUPABASE_URL` (project URL) and `SUPABASE_PUBLISHABLE_KEY` (the *publishable* key, never the secret one).
+3. Settings: region Singapore. Networking > Generate Domain.
+
+**C. Your team**
+For each person: create the user in Supabase as in A3, then add the same email in the app under Admin > People.
+Someone with only one of the two can't get in. They change the first password from the menu under their name.
+Forgotten password: delete that user in Supabase and create it again with the same email. Their access stays.
+
+**Afterwards**
+- The online copy is now the real one. Edits made on this PC don't go there.
+- Run `.\backup.ps1` once a week. Supabase's free plan keeps no backups.
+- A push to `main` puts the new version online by itself.
+- The tables live in a schema called `cbci`, which Supabase's public API does not show. Don't add it to the exposed schemas.
 
 ## Uploading newer data files
 **In the app:** an Admin opens Admin → Upload data, picks one file, reads the preview (counts, warnings, repeated rows) and presses Load.
@@ -86,7 +97,6 @@ If the counts look right, run the same line without `--check`. Each file is opti
 - IPO rules mirror your workbook. Check them against current SEBI and exchange rules before advising a client;
   thresholds are editable under Admin.
 - Check that your Tracxn licence allows this use of the data.
-- Back up the database (Supabase has backups on paid plans; check yours).
 
 ## Tests
 `tests/` holds the checks used to build this. They expect a throwaway local database on port 5433 and test

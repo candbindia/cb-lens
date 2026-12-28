@@ -35,6 +35,11 @@ async def headers(request, call_next):
     r.headers["X-Content-Type-Options"] = "nosniff"
     r.headers["X-Frame-Options"] = "DENY"
     r.headers["Referrer-Policy"] = "no-referrer"
+    # the page may only run its own code, and only talk to this server and the sign-in service
+    r.headers["Content-Security-Policy"] = ("default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; "
+                                            f"base-uri 'none'; frame-ancestors 'none'; form-action 'self'; connect-src 'self' {auth.SUPABASE_URL}").strip()
+    if request.headers.get("x-forwarded-proto") == "https":
+        r.headers["Strict-Transport-Security"] = "max-age=31536000"
     if request.url.path.startswith("/api/"):
         r.headers["Cache-Control"] = "no-store"
     return r

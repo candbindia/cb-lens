@@ -27,7 +27,7 @@
     <label>Role<select bind:value={nu.role}><option value="member">Member</option><option value="admin">Admin</option></select></label>
     {#if mode === 'local'}<label>First password<input type="password" placeholder="8 or more characters" bind:value={nu.password} minlength="8" required autocomplete="new-password"></label>{/if}
     <button class="btn primary">Add person</button></form>
-  {#if mode === 'supabase'}<p class="mut">Also invite the same email in Supabase (Authentication → Users), so they can set a password.</p>{/if}</section>
+  {#if mode === 'supabase'}<p class="mut">Then create the same email in Supabase, under Authentication → Users → Add user → Create new user. Give it a first password and tick Auto Confirm. They can change the password from the menu under their name.</p>{/if}</section>
 
 <style>
   .list{padding:0;overflow:clip}td{vertical-align:middle!important}.who{display:flex;gap:10px;align-items:center;font-weight:600}.who .mut{font-weight:400}.who small{display:none}
