@@ -30,9 +30,10 @@ with sync_playwright() as p:
     a.get_by_label("Remarks").fill("met the MD\nsecond line"); a.click("button:has-text('Save notes')"); a.wait_for_timeout(1000)
     check("long notes saved on the company page", "second line" in a.inner_text("#p-history"))
     a.keyboard.press("Escape"); a.wait_for_selector(".count"); a.fill("header input", "")
-    a.click("button:has-text('All filters')"); a.get_by_label("Score from").fill("40"); a.wait_for_timeout(400); check("number column range filter", a.inner_text(".count b") == "1")
-    a.click("button:has-text('Save view')"); a.fill("input[placeholder='Name this view']", "Scored"); a.check("text=Share with the team"); a.click("form.pop button:has-text('Save')"); a.wait_for_timeout(700)
-    m.reload(); m.wait_for_selector("nav"); m.click("nav button:has-text('Companies')"); m.click(".tree button:has-text('Scored')"); m.wait_for_timeout(500)
+    a.get_by_label("Score from").fill("40"); a.wait_for_timeout(400); check("number column range filter", a.inner_text(".count b") == "1")
+    a.click("button:has-text('Saved views')"); a.fill("input[placeholder='Name this view']", "Scored"); a.check("text=Share with the team"); a.click(".pop button:has-text('Save view')"); a.wait_for_timeout(700)
+    m.reload(); m.wait_for_selector("nav"); m.click("nav button:has-text('Companies')"); m.click("button:has-text('Saved views')"); m.click(".view button:has-text('Scored')"); m.wait_for_timeout(500)
+    a.keyboard.press("Escape"); a.click(".chips button:has-text('Clear all')")
     check("shared view opens for a colleague", m.inner_text(".count b") == "1")
     a.click("nav button:has-text('Admin')"); a.wait_for_selector("input[aria-label='Column name']")
     f = a.locator("input[aria-label='Column name']").first; f.fill("Fit score"); f.press("Tab"); a.wait_for_timeout(1000)
@@ -41,7 +42,7 @@ with sync_playwright() as p:
     m.wait_for_timeout(6000); check("removed column disappears", "Next call" not in m.inner_text(".th"))
     cap = a.get_by_label("Mainboard: 3-year average EBITDA")
     def mainboard():
-        a.click("nav button:has-text('Companies')"); a.wait_for_timeout(1500); t = a.locator(".tree button", has_text="Mainboard-scale").inner_text(); a.click("nav button:has-text('Admin')"); return t
+        a.click("nav button:has-text('Companies')"); a.wait_for_timeout(1500); a.click(".quick button:has-text('Mainboard-scale')"); t = a.inner_text(".count b"); a.click(".quick button:has-text('All')"); a.click("nav button:has-text('Admin')"); return t
     before = mainboard(); cap.fill("100"); a.click("button:has-text('Save thresholds')"); a.wait_for_timeout(5000); after = mainboard()
     check("threshold change re-screens companies", before != after, (before, after))
     a.wait_for_selector("input[aria-label='Column name']"); cap.fill("15"); a.click("button:has-text('Save thresholds')"); a.wait_for_timeout(4000)
@@ -56,8 +57,8 @@ with sync_playwright() as p:
         t = a.evaluate("""async l => { const h = [...document.querySelectorAll('.th button')].find(b => b.textContent.startsWith(l)); const t = performance.now(); h.click(); await new Promise(r => requestAnimationFrame(() => setTimeout(r))); return performance.now() - t }""", label)
         print("sort by", label, round(t), "ms")
     a.set_viewport_size({"width": 1366, "height": 768}); a.screenshot(path="/tmp/s/narrow.png")
-    a.click("nav button:has-text('Market')"); a.wait_for_selector(".tiles")
-    t = a.evaluate("""async () => { const t = performance.now(); document.querySelectorAll('.seg button')[1].click(); await new Promise(r => requestAnimationFrame(() => setTimeout(r))); return performance.now() - t }""")
+    a.click(".tools .seg button:has-text('Charts')"); a.wait_for_selector(".plot")
+    t = a.evaluate("""async () => { const t = performance.now(); document.querySelector('.charts button.line').click(); await new Promise(r => requestAnimationFrame(() => setTimeout(r))); return performance.now() - t }""")
     print("chart click to redraw", round(t), "ms")
     check("no script errors", not a.errors and not m.errors, a.errors + m.errors)
     b.close()

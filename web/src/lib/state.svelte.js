@@ -1,9 +1,9 @@
 import { blankFilters } from './engine.js'
-export const app = $state({ me: null, rev: 0, view: 'market', filters: blankFilters(), sort: ['revenue', true], listTop: 0,
-  company: null, area: null, ipoTab: 'pipeline', compare: null, versus: null, compareMode: 'sector', cards: [], dirty: false, toast: '' })
+export const app = $state({ me: null, rev: 0, view: 'companies', mode: 'list', filters: blankFilters(), sort: ['revenue', true], listTop: 0,
+  company: null, ipoTab: 'pipeline', compare: null, versus: null, compareMode: 'sector', cards: [], dirty: false, toast: '' })
 
 // Every move to another page is a step in the browser's history, so Back, Esc and the page's own Back all do the same thing.
-const KEYS = ['view', 'company', 'area', 'ipoTab', 'compare', 'versus', 'compareMode', 'cards']
+const KEYS = ['view', 'mode', 'company', 'ipoTab', 'compare', 'versus', 'compareMode', 'cards']
 const snap = () => Object.fromEntries(KEYS.map(k => [k, $state.snapshot(app[k])]))
 let trail = [], at = 0, skip = false
 const stay = () => app.dirty && !confirm('Leave without saving your changes?')
@@ -34,8 +34,8 @@ export function go(view, filters) {
   if (filters) { app.filters = { ...blankFilters(), ...filters }; app.listTop = 0 }
 }
 export const openProfile = p => visit({ view: 'company', company: p })
-// one sector or district, or with nothing given, charts of whatever the list is filtered to
-export const openArea = (key, value) => visit({ view: 'area', area: key ? { key, value } : null })
+// the company list and its charts are two looks at the same filters
+export const show = mode => mode !== app.mode && visit({ mode })
 export const openCompare = (id, mode = 'sector') => visit({ view: 'compare', compare: id, versus: null, compareMode: mode })
 export const leaveCompare = back
 

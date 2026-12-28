@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import { api } from '../lib/api.js'
   import { D, sync } from '../lib/store.js'
-  import { app, toast, go, back, canGoBack, openProfile, openCompare, openArea } from '../lib/state.svelte.js'
+  import { app, toast, go, back, canGoBack, openProfile, openCompare } from '../lib/state.svelte.js'
   import { money, pct, date, num, link } from '../lib/format.js'
   import { STAGE } from '../lib/look.js'
   import Mono from '../parts/Mono.svelte'
@@ -18,14 +18,14 @@
   const METRICS = [['revenue', 'Revenue'], ['ebitda', 'EBITDA'], ['pat', 'Profit after tax'], ['networth', 'Net worth'], ['nta', 'Net tangible assets'], ['debt', 'Total debt']], YEARS = [2026, 2025, 2024]
 
   let data = $state.raw(null), sector = $state.raw(null), error = $state(''), saving = $state(false)
-  let editing = $state(false), form = $state({}), base = $state.raw({}), others = $state.raw([]), notes = $state({}), noteBase = $state.raw({}), cin = $state(''), route = $state('')
+  let editing = $state(false), form = $state({}), base = $state.raw({}), others = $state.raw([]), notes = $state({}), noteBase = $state.raw({}), cin = $state(''), basis = $state(''), route = $state('')
   let c = $derived(data?.company), cod = $derived(data?.codissia[0]), cols = $derived.by(() => { app.rev; return [...D.columns] })
   const text = v => v === null || v === undefined ? '' : Array.isArray(v) ? v.join(', ') : String(v)
   const cr = v => v === null || v === undefined ? '' : String(+(v / 1e7).toFixed(7))
   const crore = v => v === null || v === undefined ? 'n/a' : '₹' + v.toLocaleString('en-IN', { maximumFractionDigits: 1 }) + ' Cr'
 
   async function load() {
-    try { data = await api(target.cod ? '/codissia/' + target.cod : '/companies/' + target.id); error = '' } catch (e) { error = e.message; return }
+    try { data = await api(target.cod ? '/codissia/' + target.cod : '/companies/' + target.id + (basis ? '?basis=' + encodeURIComponent(basis) : '')); error = '' } catch (e) { error = e.message; return }
     if (data.company) api(`/companies/${data.company.id}/compare`).then(r => sector = r).catch(() => {})
     const now = Object.fromEntries(cols.map(x => [x.key, text(data.company?.custom[x.key])]))
     // a colleague's change shows up, but never over something typed here
@@ -141,7 +141,7 @@
 {:else if !data}<div style="padding:18px"><Skeleton tiles={4} rows={12} /></div>
 {:else}
   <header>
-    <div class="crumb"><button class="link" title="Esc" onclick={back}>‹ {canGoBack() ? 'Back' : 'Companies'}</button>{#if c?.sectors[0]}<span class="mut">/</span><button class="link" onclick={() => openArea('sectors', c.sectors[0])}>{c.sectors[0]}</button>{/if}</div>
+    <div class="crumb"><button class="link" title="Esc" onclick={back}>‹ {canGoBack() ? 'Back' : 'Companies'}</button>{#if c?.sectors[0]}<span class="mut">/</span><button class="link" onclick={() => go('companies', { sel: { sectors: [c.sectors[0]] } })}>{c.sectors[0]}</button>{/if}</div>
     <div class="who"><Mono name={c?.name || cod.name} sector={c?.sectors[0]} size={52} />
       <div class="names"><h1>{c?.name || cod.name}</h1>
         {#if c}<div class="facts"><code>{c.cin}</code><b class:live={c.status === 'Active'} class:off={c.status && c.status !== 'Active' && c.status !== 'Not known'}>{c.status && c.status !== 'Not known' ? c.status : 'Status not on record'}</b>{#if c.district}<span>{c.district}</span>{/if}{#if c.subsectors[0]}<span>{c.subsectors[0]}</span>{/if}{#if c.inc}<span>Since {c.inc.slice(0, 4)}</span>{/if}
@@ -202,7 +202,15 @@
           <p class="mut small">A screen, not advice. Confirm against current SEBI and exchange rules.</p></section>
       </div>
 
-      {#if c}<section class="box" id="p-peers"><div class="hd"><h3>Closest peers</h3>{#if data.peers}<span class="mut">{data.peers.basis}: similar revenue, same district first. Likely competitors, not confirmed ones.</span>{/if}</div>
+      {#if cod && METRICS.some(([m]) => cod.fin[m]?.some(v => v != null))}<section class="box"><div class="hd"><h3>Three-year figures</h3><span class="mut">₹ Cr</span><button class="link end" onclick={startEdit}>Edit figures</button></div>
+        <table class="plain"><thead><tr><th style="width:34%"></th>{#each [2, 1, 0] as y}<th class="r">FY{YEARS[y]}</th>{/each}</tr></thead><tbody>
+          {#each METRICS as [m, l]}<tr><td>{l}</td>{#each [2, 1, 0] as y}{@const v = cod.fin[m]?.[y]}<td class="r">{v == null ? 'n/a' : v.toLocaleString('en-IN', { maximumFractionDigits: 2 }).replace('-', '−')}</td>{/each}</tr>{/each}
+          {#each [['growth', 'Revenue growth'], ['ebitda_margin', 'EBITDA margin'], ['pat_margin', 'Profit margin'], ['leverage', 'Debt to net worth']] as [k, l]}<tr class="mut"><td>{l}</td>{#each [2, 1, 0] as y}{@const v = cod.ratios[k][y]}<td class="r">{v == null ? 'n/a' : k === 'leverage' ? v.toFixed(2) : pct(v)}</td>{/each}</tr>{/each}</tbody></table></section>{/if}
+
+      {#if c}<section class="box" id="p-peers"><div class="hd"><h3>Closest peers</h3>{#if data.peers}{#if data.peers.options.length > 1}<label class="by">Compare by <select value={data.peers.basis} onchange={e => { basis = e.target.value; load() }}>{#each data.peers.options as o}<option>{o}</option>{/each}</select></label>{:else}<span class="mut">{data.peers.basis}</span>{/if}{/if}</div>
+        {#if data.peers}{@const p = data.peers.stats}<div class="facts4"><span><b>{num(p.companies)}</b> active companies</span><span><b>{num(p.new3)}</b> new in 3 years, {num(p.prev3)} in the 3 before</span><span><b>{pct(p.median_margin)}</b> median margin</span><span><b>{p.with_fin ? pct(p.profitable / p.with_fin) : 'n/a'}</b> in profit</span></div>
+          {#if data.peers.rank.length}<p>{#each data.peers.rank as r, i}{i ? ' ' : ''}{r.metric}: higher than <b>{pct(r.beats)}</b> of {num(r.of)} peers.{/each}</p>{/if}
+          <p class="mut">Similar revenue, same district first. Likely competitors, not confirmed ones.</p>{/if}
         {#if data.peers?.close.length}{@const hi = Math.max(c.revenue || 0, ...data.peers.close.map(x => x.revenue))}
           <table class="plain peers"><thead><tr><th style="width:36%">Company</th><th>District</th><th style="width:28%">Revenue</th><th class="r">Net profit</th></tr></thead><tbody>
             <tr class="self"><td><b>{c.name}</b></td><td>{c.district || 'n/a'}</td><td><span class="rv"><span>{money(c.revenue)}</span><i style="width:{Math.max(0, c.revenue || 0) / hi * 100}%;background:var(--hot)"></i></span></td><td class="r">{money(c.profit)}</td></tr>
@@ -262,6 +270,7 @@
   .verdict{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center;border-radius:4px;padding:9px 13px;background:#E9EDF1;margin-bottom:10px}.verdict b{font-size:17px}.verdict.good{background:var(--good-bg);color:var(--good-ink)}.verdict.hot{background:var(--hot-bg);color:var(--hot-ink)}
   .chk{display:grid;grid-template-columns:18px 1fr;gap:8px;padding:6px 0;border-top:1px solid var(--line)}.y{color:var(--good-ink)}.n{color:var(--bad-ink)}.q{color:var(--hot-ink)}.small{font-size:13px;margin:10px 0 0}
   .rv{display:grid;grid-template-columns:86px minmax(0,1fr);gap:9px;align-items:center}.rv span{text-align:right}.rv i{height:10px}.self td{background:#FEF4EC}
+  .by{display:flex;gap:8px;align-items:center;color:var(--mut)}.end{margin-left:auto}.facts4{display:flex;flex-wrap:wrap;gap:4px 26px;margin-bottom:6px}
   .who2{margin-left:6px}
   .debt{display:grid;grid-template-columns:auto auto auto minmax(0,1fr);gap:5px 20px;background:var(--panel);border-radius:4px;padding:10px 13px}
   dl{display:grid;grid-template-columns:minmax(0,130px) minmax(0,1fr);gap:6px 12px;margin:0 0 12px}dt{color:var(--mut)}dd{margin:0;overflow-wrap:anywhere}.all{grid-template-columns:minmax(0,190px) minmax(0,1fr);margin:12px 0 0}

@@ -4,8 +4,6 @@
   import { load, sync, forget } from './lib/store.js'
   import { app, go, back, resetTrail, toast } from './lib/state.svelte.js'
   import Login from './views/Login.svelte'
-  import Market from './views/Market.svelte'
-  import Area from './views/Area.svelte'
   import Companies from './views/Companies.svelte'
   import Company from './views/Company.svelte'
   import Ipo from './views/Ipo.svelte'
@@ -29,7 +27,7 @@
       else error = e.message
     }
   }
-  async function leave() { menu = false; app.dirty = false; signOut(); await forget(); ready = false; authed = false; app.me = null; app.view = 'market'; resetTrail() }
+  async function leave() { menu = false; app.dirty = false; signOut(); await forget(); ready = false; authed = false; app.me = null; app.view = 'companies'; app.mode = 'list'; resetTrail() }
 
   let busy = false
   async function poll() {
@@ -48,18 +46,18 @@
       if (menu) menu = false
       else if (app.dirty) return
       else if (app.view === 'compare' && app.versus) app.versus = null
-      else if (['company', 'compare', 'area'].includes(app.view)) back()
+      else if (['company', 'compare'].includes(app.view)) back()
       else if (app.view === 'ipo') app.cards.pop()
     }
     const warn = e => { if (app.dirty) e.preventDefault() }
     addEventListener('keydown', key); addEventListener('beforeunload', warn)
     return () => { clearInterval(t); removeEventListener('keydown', key); removeEventListener('beforeunload', warn) }
   })
-  const ICON = { market: 'M3 3h10v11H3zM15 3h6v6h-6zM15 11h6v10h-6zM3 16h10v5H3z', companies: 'M4 21V5l9-2v18M13 9h7v12M2 21h20M7 8h3M7 12h3M7 16h3M16 13h1M16 17h1',
+  const ICON = { companies: 'M4 21V5l9-2v18M13 9h7v12M2 21h20M7 8h3M7 12h3M7 16h3M16 13h1M16 17h1',
     ipo: 'M3 17l6-6 4 4 8-9M15 6h6v6', admin: 'M4 7h10M18 7h2M4 17h2M10 17h10M18 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0M10 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0', more: 'M4 7h16M4 12h16M4 17h16' }
-  const nav = [['market', 'Market'], ['companies', 'Companies'], ['ipo', 'IPO'], ['admin', 'Admin'], ['more', 'More']]
+  const nav = [['companies', 'Companies'], ['ipo', 'IPO'], ['admin', 'Admin'], ['more', 'More']]
   // a company or sector page belongs to the menu it is found under
-  let on = $derived({ area: 'market', company: 'companies', compare: 'companies' }[app.view] || app.view)
+  let on = $derived({ company: 'companies', compare: 'companies' }[app.view] || app.view)
   let old = $derived(['ipo', 'compare', 'admin'].includes(app.view))
 </script>
 
@@ -89,9 +87,7 @@
         </div>
       </header>
       <main class:old class:fill={app.view === 'companies' || (app.view === 'ipo' && app.ipoTab === 'listed')}>
-        {#if app.view === 'market'}<Market />
-        {:else if app.view === 'area'}{#key JSON.stringify(app.area)}<Area />{/key}
-        {:else if app.view === 'companies'}<Companies />
+        {#if app.view === 'companies'}<Companies />
         {:else if app.view === 'company'}{#key JSON.stringify(app.company)}<Company />{/key}
         {:else if app.view === 'ipo'}
           <div class="subnav">{#each [['pipeline', 'Pipeline'], ['listed', 'Listed IPOs']] as [k, l]}<button aria-pressed={app.ipoTab === k} onclick={() => app.ipoTab = k}>{l}</button>{/each}</div>

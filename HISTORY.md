@@ -2,6 +2,21 @@
 
 Newest changes are at the top. "Admin" means only people with the Admin role see it.
 
+## 8. Filters back on the left
+Replaces the market map and the right-hand filter panel from 7.
+
+| Change | How to use it |
+|---|---|
+| Filters on the left | Always open beside the company list. On a phone, tap **Filters** |
+| List and Charts | Switch at the top. Both use the same filters |
+| Charts set filters | Click a bar, a year or a square and the filter turns on. Click the bar again to turn it off |
+| Yearly chart | Every year since 1975. Arrow keys move between years |
+| All earlier charts | Districts, sectors, revenue size, paid-up capital, by district each year, sector by district, profit or loss, active or not, status and team columns |
+| Saved views | One button: open, delete or save a view |
+| Market page | Removed. The app opens on the company list |
+| Company page, peers | Choose which sub-sector to compare by. Peer count, new companies, median margin and share in profit are shown |
+| Company page, three-year figures | Full table with growth, margins and debt to net worth. **Edit figures** changes them |
+
 ## 7. New design, part 1
 Replaces the earlier "new look" (6). Some "how to use it" notes further down describe screens as they were then.
 
