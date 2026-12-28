@@ -224,8 +224,8 @@ def load_codissia(c, path, say=print):
 
 
 CIN = re.compile(r"^([LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}|[A-Z]{3}-\d{4})$")
+FOREIGN = re.compile(r"^F\d{5}$")   # a foreign company's number, such as F06162
 NOT_EQUITY = re.compile(r"debt|grant", re.I)
-
 
 def when(v):
     """A date, whether the cell holds a date or Excel's day number. Placeholder years are dropped."""
