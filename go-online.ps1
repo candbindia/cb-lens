@@ -17,7 +17,7 @@ $word = [uri]::EscapeDataString((New-Object System.Net.NetworkCredential("", $se
 $online = ($line -replace "(^postgres(ql)?://[^:]+:)[^@]*@", "`${1}$word@") -replace "\?.*$", ""
 if ($online -notmatch "@(127\.0\.0\.1|localhost)[:/]") { $online += "?sslmode=require" }
 
-function Ask($url, $sql) { $r = & psql $url -qtAX -v ON_ERROR_STOP=1 -c $sql; if ($LASTEXITCODE) { throw "The database did not answer. Check the line and the password." }; "$r".Trim() }
+function Ask($url, $sql) { $r = & psql -d $url -qtAX -v ON_ERROR_STOP=1 -c $sql; if ($LASTEXITCODE) { throw "The database did not answer. Check the line and the password." }; "$r".Trim() }
 Write-Host "Checking both databases..."
 $counts = "select (select count(*) from cbci.company) || ' companies, ' || (select count(*) from cbci.codissia) || ' in the pipeline, ' || (select count(*) from cbci.ipo_listing) || ' listed IPOs, ' || (select count(*) from cbci.app_user) || ' people'"
 $here = Ask $local $counts
@@ -30,7 +30,7 @@ if ((Ask $online "select count(*) from pg_namespace where nspname='cbci'") -ne "
 $file = Join-Path ([IO.Path]::GetTempPath()) "cblens-copy.dump"
 try {
     Write-Host "Copying. This can take a few minutes..."
-    & pg_dump $local -n cbci -Fc --no-owner --no-privileges -f $file
+    & pg_dump -d $local -n cbci -Fc --no-owner --no-privileges -f $file
     if ($LASTEXITCODE) { throw "The local copy could not be made. Nothing was changed online." }
     # all or nothing: if anything fails, the online database stays as it was
     $clean = if ($Replace) { @("--clean", "--if-exists") } else { @() }

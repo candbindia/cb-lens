@@ -8,6 +8,6 @@ if (-not $url) { $url = $env:CBLENS_ONLINE_URL }
 if (-not $url) { throw "Run .\go-online.ps1 first." }
 New-Item -ItemType Directory -Force $To | Out-Null
 $file = Join-Path $To ("cb-lens-{0:yyyy-MM-dd-HHmm}.dump" -f (Get-Date))
-& pg_dump $url -n cbci -Fc --no-owner --no-privileges -f $file
+& pg_dump -d $url -n cbci -Fc --no-owner --no-privileges -f $file
 if ($LASTEXITCODE) { Remove-Item $file -ErrorAction SilentlyContinue; throw "The backup failed. Nothing was saved." }
 Write-Host ("Saved {0} ({1:N0} MB). It holds company contacts, so keep it private." -f $file, ((Get-Item $file).Length / 1MB))
