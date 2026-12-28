@@ -67,8 +67,8 @@ FIELDS = [("cin", "CIN / Entity ID", text), ("name", "Legal Entity Name", text),
           ("nic", "Industry Classification (NIC)", text), ("auditors", "Auditor(s)", text),
           ("website", "Website", website), ("tracxn_url", "Tracxn Profile", text)]
 COLS = [f[0] for f in FIELDS]
+FIGURES = ("revenue", "profit", "ebitda", "fin_date")   # all from the same year
 
-FIGURES = ("revenue","profit","ebitda","fin_date")
 
 def table(ws, key):
     """Rows as dicts, starting after the row that holds the column names."""
@@ -111,6 +111,7 @@ def read_master(path, report=None):
             unreadable(report, h, row["__row__"], row[h], fn)
         yield rec
 
+
 def load_master(c, path, say=print, report=None):
     q = lambda names: ",".join(f'"{n}"' for n in names)
     v = next_version(c)
@@ -120,7 +121,7 @@ def load_master(c, path, say=print, report=None):
         for rec in read_master(path, report):
             cp.write_row(rec)
             n += 1
-        # a blank cell in the file keeps what we already have
+    # a blank cell in the file keeps what we already have
     keep = ",".join(f'"{n}" = coalesce(nullif(i."{n}", \'{{}}\'), k."{n}")' if n in ("sectors", "subsectors")
                     else f'"{n}" = coalesce(i."{n}", k."{n}")' for n in COLS if n not in ("cin", *FIGURES))
     c.execute(f"update incoming i set {keep} from cbci.company k where k.cin = i.cin")
@@ -227,6 +228,7 @@ CIN = re.compile(r"^([LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}|[A-Z]{3}-\d{4})$")
 FOREIGN = re.compile(r"^F\d{5}$")   # a foreign company's number, such as F06162
 NOT_EQUITY = re.compile(r"debt|grant", re.I)
 
+
 def when(v):
     """A date, whether the cell holds a date or Excel's day number. Placeholder years are dropped."""
     if isinstance(v, (int, float)) and not isinstance(v, bool):
@@ -254,6 +256,14 @@ def entity_type(cin):
     if "-" in cin:
         return "Limited Liability Partnership"
     return {"PTC": "Private Limited Company", "PLC": "Public Limited Company", "OPC": "One Person Company"}.get(cin[12:15])
+
+
+def set_equity(c, v):
+    """Equity raised, shown and filtered on the company itself."""
+    c.execute("update cbci.company set equity=null, version=%s where equity is not null", (v,))
+    c.execute("""update cbci.company k set equity=f.total * 1e7, version=%s from
+                   (select company_id, max(equity_cr) total from cbci.funded_company where company_id is not null group by company_id) f
+                 where k.id=f.company_id and f.total is not null""", (v,))
 
 
 def load_funding(c, path, say=print):
@@ -318,11 +328,7 @@ def load_funding(c, path, say=print):
         {"investor": text(r["Investor"]), "type": text(r["Investor type"]), "kind": text(r["Individual / Organisation"]),
          "company": text(r["Company"]), "round": text(r["Round"]), "on_date": when(r["Date"]), "lead": text(r["Lead"]),
          "first_investment": text(r["First investment"])} for r in investors if text(r["Investor"]) and text(r["Company"])])
-    # equity raised, shown and filtered on the company itself
-    c.execute("update cbci.company set equity=null, version=%s where equity is not null", (v,))
-    c.execute("""update cbci.company k set equity=f.total * 1e7, version=%s from
-                   (select company_id, max(equity_cr) total from cbci.funded_company where company_id is not null group by company_id) f
-                 where k.id=f.company_id and f.total is not null""", (v,))
+    set_equity(c, v)
     n = c.execute("select count(*) n from cbci.company where equity is not null").fetchone()["n"]
     say(f"funding: {len(rounds)} rounds, {len(out)} companies, {len(investors)} investor rows")
     say(f"         {added} companies added to the database, {n} companies now have an equity figure")

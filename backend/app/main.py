@@ -501,6 +501,11 @@ def upload_apply(token: str, u=Depends(auth.admin)):
     return out
 
 
+@app.post("/api/admin/upload/{token}/check")
+def upload_recheck(token: str, mode: str, u=Depends(auth.admin)):
+    return upload.recheck(token, u["email"], mode)
+
+
 @app.delete("/api/admin/upload/{token}")
 def upload_cancel(token: str, u=Depends(auth.admin)):
     upload.drop(token, u["email"])

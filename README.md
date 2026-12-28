@@ -59,6 +59,7 @@ to you), set the four variables there, and keep the address private to the team.
 
 ## Uploading newer data files
 **In the app:** an Admin opens Admin → Upload data, picks one file, reads the preview (counts, warnings, repeated rows) and presses Load.
+For funding and IPO files you choose whether the file adds to the list or replaces it. The command line below always replaces.
 **Undo last upload** puts the data back as it was, leaving anything your team changed since. It reaches back one upload only, and is not
 offered after a load made from the command line.
 

@@ -45,6 +45,13 @@ busy = threading.Lock()      # one preview or load at a time
 REPLACED = {"master": ["conflict"], "funding": ["investment", "funding_round", "funded_company"], "ipo": ["ipo_listing"], "codissia": []}
 # tables a load changes row by row
 MERGED = {"master": ["company"], "funding": ["company"], "ipo": [], "codissia": ["company", "codissia"]}
+# files that hold a whole list. "add" keeps the older rows, "replace" removes them.
+LISTS = {"funding": ["funded_company", "funding_round", "investment"], "ipo": ["ipo_listing"]}
+# what makes a row in the file the same row as one we have. The file's version wins.
+SAME_ROW = {"ipo_listing": "{x}.board, lower(trim({x}.name))",
+            "funded_company": "lower(trim({x}.name)), 1",
+            "funding_round": "lower(trim({x}.company)), {x}.on_date, lower(trim({x}.round))",
+            "investment": "lower(trim({x}.investor)), lower(trim({x}.company)), {x}.on_date, lower(trim({x}.round))"}
 # typical sizes, to catch a file typed in different units
 TYPICAL = {"ipo": {"IPO size": "select percentile_cont(0.5) within group (order by issue_size_cr) n from cbci.ipo_listing where issue_size_cr>0"},
            "funding": {"Funding round amount": "select percentile_cont(0.5) within group (order by amount_cr) n from cbci.funding_round where amount_cr>0",
@@ -153,7 +160,87 @@ def check_sheet(ws, key, columns, where):
         fail(f"{where}: has headings but no rows")
 
 
-def run(kind, path, save, who="", filename="", file_hash=""):
+def missing(table):
+    """SQL for the rows we had before the load that the file does not contain."""
+    key = SAME_ROW[table]
+    return (f"from old_{table} o where not exists (select 1 from new_{table} n "
+            f"where ({key.format(x='n')}) is not distinct from ({key.format(x='o')}))")
+
+
+def keep_older(c, kind):
+    """Put back the rows the file does not mention, then redo what is worked out from the lists."""
+    for t in LISTS[kind]:
+        c.execute(f"insert into cbci.{t} select o.* {missing(t)}")
+    if kind == "funding":
+        c.execute("""update cbci.funding_round r set company_id = f.company_id from cbci.funded_company f
+                     where r.company_id is null and f.company_id is not null and lower(trim(f.name)) = lower(trim(r.company))""")
+        load.set_equity(c, next_version(c))
+
+
+MONEY = {"auth_cap", "cap", "revenue", "profit", "ebitda", "loans", "equity"}
+LABELS = {**{col: header.replace(" (INR)", "") for col, header, _ in load.FIELDS}, "equity": "Equity raised"}
+SHOWN = 100   # rows listed under each heading
+
+
+def cell(col, v):
+    if v is None or v == []:
+        return "blank"
+    return {"money": v} if col in MONEY else ", ".join(v) if isinstance(v, list) else str(v)
+
+
+def details(c, kind, mode):
+    """What the load does, row by row: new, changed, and not in the file."""
+    out = []
+
+    def add(label, columns, count, rows, note=""):
+        if count:
+            out.append({"label": label, "columns": columns, "count": count, "rows": rows, "note": note})
+
+    number = lambda sql: c.execute("select count(*) n " + sql).fetchone()["n"]
+    new = "from cbci.company k left join snap_company s using (id) where s.id is null"
+    if "company" in MERGED[kind]:
+        add("New companies", ["Company", "CIN", "District"], number(new),
+            [[r["name"], r["cin"], r["district"] or "n/a"] for r in c.execute(f"select k.name, k.cin, k.district {new} order by k.name limit {SHOWN}")])
+        cols = [f for f in LABELS if f != "cin"]
+        differs = " or ".join(f'k."{f}" is distinct from s."{f}"' for f in cols)
+        both = "from cbci.company k join snap_company s using (id)"
+        per = c.execute("select count(*) filter (where " + differs + ") total, " + ", ".join(
+            f'count(*) filter (where k."{f}" is distinct from s."{f}") "{f}"' for f in cols) + " " + both).fetchone()
+        rows = []
+        for r in c.execute(f"select k.name, to_jsonb(s) a, to_jsonb(k) b {both} where {differs} order by k.name limit {SHOWN}"):
+            rows += [[r["name"], LABELS[f], cell(f, r["a"][f]), cell(f, r["b"][f])] for f in cols if r["a"][f] != r["b"][f]]
+        fields = sorted(((per[f], LABELS[f]) for f in cols if per[f]), reverse=True)
+        add("Changed companies", ["Company", "Field", "Now", "After loading"], per["total"], rows[:SHOWN],
+            ", ".join(f"{label} {n:,}" for n, label in fields))
+    if kind == "master":
+        gone = "from cbci.company k where source='master' and not exists (select 1 from incoming i where i.cin=k.cin)"
+        add("Not in this file", ["Company", "CIN"], number(gone),
+            [[r["name"], r["cin"]] for r in c.execute(f"select k.name, k.cin {gone} order by k.name limit {SHOWN}")],
+            "These stay as they are. An upload never deletes a company.")
+    show = {"ipo_listing": ("listings", ["Company", "Board", "Listed on"], "name, board, listed_on"),
+            "funding_round": ("funding rounds", ["Company", "Round", "Date"], "company, round, on_date")}
+    for t in LISTS.get(kind, []):
+        if t not in show:
+            continue
+        what, columns, fields = show[t]
+        take = lambda sql: [[str(v) if v is not None else "n/a" for v in r.values()] for r in
+                            c.execute(f"select {', '.join('o.' + f.strip() for f in fields.split(','))} {sql} limit {SHOWN}")]
+        key = SAME_ROW[t]
+        fresh = (f"from new_{t} o where not exists (select 1 from old_{t} n "
+                 f"where ({key.format(x='n')}) is not distinct from ({key.format(x='o')}))")
+        add(f"New {what}", columns, number(fresh), take(fresh))
+        # the same row, with something in it different
+        same = f"({key.format(x='n')}) is not distinct from ({key.format(x='o')})"
+        body = lambda x: f"to_jsonb({x}) - 'id' - 'company_id'"
+        edited = (f"from new_{t} o where exists (select 1 from old_{t} n where {same}) and not exists "
+                  f"(select 1 from old_{t} n where {same} and {body('n')} = {body('o')})")
+        add(f"Changed {what}", columns, number(edited), take(edited))
+        add(f"Older {what} not in this file", columns, number(missing(t)), take(missing(t)),
+            "These are kept." if mode == "add" else "These will be removed.")
+    return out
+
+
+def run(kind, path, save, who="", filename="", file_hash="", mode="add"):
     """Load inside one transaction, then keep it or throw it away."""
     notes, out, report = [], {}, {}
     try:
@@ -164,13 +251,19 @@ def run(kind, path, save, who="", filename="", file_hash=""):
             count = lambda: {k: c.execute(q).fetchone()["n"] for k, q in COUNTS[kind].items()}
             typical = lambda: {k: c.execute(q).fetchone()["n"] for k, q in TYPICAL.get(kind, {}).items()}
             before, usual, replaced = count(), typical(), {}
+            for t in MERGED[kind]:
+                c.execute(f"create temp table snap_{t} on commit drop as select * from cbci.{t}")
+            for t in LISTS.get(kind, []):
+                c.execute(f"create temp table old_{t} on commit drop as select * from cbci.{t}")
             if save:
-                for t in MERGED[kind]:
-                    c.execute(f"create temp table snap_{t} on commit drop as select * from cbci.{t}")
                 for t in REPLACED[kind]:
                     replaced[t] = c.execute(f"select coalesce(jsonb_agg(to_jsonb(x)), '[]') j from cbci.{t} x").fetchone()["j"]
             extra = {"report": report} if kind == "master" else {}
             LOADERS[kind](c, path, say=notes.append, **extra)
+            for t in LISTS.get(kind, []):
+                c.execute(f"create temp table new_{t} on commit drop as select * from cbci.{t}")
+            if kind in LISTS and mode == "add":
+                keep_older(c, kind)
             after = count()
             for k, v in typical().items():
                 if usual[k] and v and not 0.1 <= v / usual[k] <= 10:
@@ -182,8 +275,10 @@ def run(kind, path, save, who="", filename="", file_hash=""):
                    "counts": [{"what": k, "before": before[k], "after": after[k]} for k in after],
                    "warnings": warnings, "duplicates": report.get("duplicates", [])[:20],
                    "duplicate_count": len(report.get("duplicates", [])),
-                   "seen": seen and {"who": seen["who"], "at": seen["at"].isoformat()}}
+                   "seen": seen and {"who": seen["who"], "at": seen["at"].isoformat()},
+                   "mode": mode if kind in LISTS else None}
             if not save:
+                out["details"] = details(c, kind, mode)
                 raise psycopg.Rollback()
             dataset = uuid.uuid4().hex
             c.execute("insert into cbci.setting values('dataset_id',%s) on conflict(key) do update set value=excluded.value", (Jsonb(dataset),))
@@ -320,7 +415,7 @@ def preview(blob, filename, who):
         file_hash = hashlib.sha256(blob).hexdigest()
         out = run(kind, path, save=False, file_hash=file_hash)
         token = secrets.token_urlsafe(16)
-        pending[token] = {"hash": file_hash, "path": path, "kind": kind, "name": filename[:200], "who": who, "at": time.time()}
+        pending[token] = {"hash": file_hash, "path": path, "kind": kind, "name": filename[:200], "who": who, "at": time.time(), "mode": "add"}
         return {**out, "token": token, "filename": filename[:200]}
     except BaseException:
         os.remove(path)
@@ -329,14 +424,34 @@ def preview(blob, filename, who):
         busy.release()
 
 
-def apply(token, who):
+def waiting(token, who):
     item = pending.get(token)
     if not item or item["who"] != who:
         fail("That preview has expired. Choose the file again.", 404)
+    return item
+
+
+def recheck(token, who, mode):
+    """Preview the waiting file again, this time adding to the list or replacing it."""
+    item = waiting(token, who)
+    if mode not in ("add", "replace"):
+        fail("Choose add or replace")
     if not busy.acquire(blocking=False):
         fail("Another file is being checked or loaded. Try again in a minute.", 409)
     try:
-        out = run(item["kind"], item["path"], save=True, who=who, filename=item["name"], file_hash=item["hash"])
+        out = run(item["kind"], item["path"], save=False, file_hash=item["hash"], mode=mode)
+        item["mode"] = mode
+        return {**out, "token": token, "filename": item["name"]}
+    finally:
+        busy.release()
+
+
+def apply(token, who):
+    item = waiting(token, who)
+    if not busy.acquire(blocking=False):
+        fail("Another file is being checked or loaded. Try again in a minute.", 409)
+    try:
+        out = run(item["kind"], item["path"], save=True, who=who, filename=item["name"], file_hash=item["hash"], mode=item["mode"])
         drop(token)
         return out
     finally:

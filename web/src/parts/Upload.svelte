@@ -3,10 +3,10 @@
   import { api } from '../lib/api.js'
   import { sync } from '../lib/store.js'
   import { app, toast } from '../lib/state.svelte.js'
-  import { num } from '../lib/format.js'
+  import { num, money } from '../lib/format.js'
   let { onloaded } = $props()
 
-  let found = $state.raw(null), working = $state(''), error = $state(''), past = $state.raw([]), input = $state(), undone = $state.raw(null)
+  let found = $state.raw(null), working = $state(''), error = $state(''), past = $state.raw([]), input = $state(), undone = $state.raw(null), tab = $state(0)
   const history = () => api('/admin/uploads').then(r => past = r).catch(e => toast(e.message))
   onMount(history)
   const reset = () => { found = null; if (input) input.value = '' }
@@ -16,9 +16,16 @@
   async function choose(file) {
     if (!file) return
     found = null; undone = null; error = ''; working = `Checking ${file.name}. Nothing is saved yet. A large file can take a minute.`
-    try { found = await api('/admin/upload?name=' + encodeURIComponent(file.name), 'POST', file) } catch (e) { error = e.message; reset() }
+    try { found = await api('/admin/upload?name=' + encodeURIComponent(file.name), 'POST', file); tab = 0 } catch (e) { error = e.message; reset() }
     working = ''
   }
+  async function choose_mode(mode) {
+    if (mode === found.mode) return
+    working = 'Checking again. Nothing is saved yet.'; error = ''
+    try { found = await api(`/admin/upload/${found.token}/check?mode=${mode}`, 'POST'); tab = 0 } catch (e) { error = e.message }
+    working = ''
+  }
+  let open = $derived(found?.details[Math.min(tab, found.details.length - 1)])
   async function load() {
     if ((shrinks.length || found.warnings.length) && !confirm('There are warnings about this file. Load it anyway?')) return
     working = 'Loading. Keep this page open.'; error = ''
@@ -52,6 +59,12 @@
   {#if error}<p class="problem" role="alert">{error}</p>{/if}
   {#if found}
     <h3 class="file">{found.label}: {found.filename}</h3>
+    {#if found.mode}
+      <fieldset><legend>This file is</legend>
+        {#each [['add', 'More rows for the list', 'Older rows that are not in the file stay'], ['replace', 'The whole list', 'Older rows that are not in the file are removed']] as [k, t, d]}
+          <label><input type="radio" name="mode" value={k} checked={found.mode === k} disabled={!!working} onchange={() => choose_mode(k)}><span><b>{t}</b><span class="mut">{d}</span></span></label>{/each}
+      </fieldset>
+    {/if}
     <table class="plain"><thead><tr><th>What</th><th class="r">Now</th><th class="r">After loading</th></tr></thead><tbody>
       {#each found.counts as c}<tr><td>{c.what}</td><td class="r">{num(c.before)}</td><td class="r" class:less={c.after < c.before}>{num(c.after)}</td></tr>{/each}
     </tbody></table>
@@ -60,8 +73,14 @@
     {#if found.warnings.length}<div class="problem">Check before loading:<ul>{#each found.warnings as w}<li>{w}</li>{/each}</ul></div>{/if}
     {#if found.duplicate_count}<details><summary>Repeated rows ({num(found.duplicate_count)})</summary><ul>{#each found.duplicates as d}<li>{d}</li>{/each}</ul>
       {#if found.duplicate_count > found.duplicates.length}<p class="mut">First {found.duplicates.length} shown.</p>{/if}</details>{/if}
-    {#if found.kind === 'funding' || found.kind === 'ipo'}<p>This file replaces all the {found.kind === 'ipo' ? 'IPO listings' : 'funding data'} loaded before.</p>{/if}
     {#if shrinks.length}<p class="problem">Fewer after loading: {shrinks.map(c => c.what).join(', ')}. Check this is the full file.</p>{/if}
+    {#if open}
+      <div class="tabs" role="group" aria-label="What this file changes">{#each found.details as d, i (d.label)}<button aria-pressed={d === open} onclick={() => tab = i}>{d.label} <span>{num(d.count)}</span></button>{/each}</div>
+      {#if open.note}<p class="mut">{open.note}</p>{/if}
+      <div class="rows"><table class="plain"><thead><tr>{#each open.columns as h}<th>{h}</th>{/each}</tr></thead><tbody>
+        {#each open.rows as r}<tr>{#each r as v}<td>{v?.money === undefined ? v : money(v.money)}</td>{/each}</tr>{/each}</tbody></table></div>
+      {#if open.rows.length < open.count || open.rows.length >= 100}<p class="mut">First {num(open.rows.length)} rows shown.</p>{/if}
+    {:else if found.kind === 'master' || found.kind === 'ipo'}<p>Everything in this file is already in the app.</p>{/if}
     <div class="row"><button class="btn primary" disabled={!!working} onclick={load}>Load</button><button class="btn" disabled={!!working} onclick={cancel}>Cancel</button></div>
   {/if}
   {#if undone}
@@ -85,5 +104,9 @@
 <style>
   input[type=file]{max-width:100%;border:0;padding:0}.file{margin:16px 0 6px}p{max-width:80ch}ul{padding-left:18px}
   .problem{color:var(--strong);font-weight:600}.less{font-weight:700;color:var(--strong)}
+  fieldset{border:0;padding:0;margin:0 0 14px;display:flex;flex-wrap:wrap;gap:10px}legend{padding:0 0 6px;font-weight:600}
+  label{flex:1 1 260px;display:flex;gap:10px;padding:10px 12px;border:1px solid var(--edge);border-radius:4px}label:has(:checked){border-color:var(--acc);background:var(--soft)}label span span{display:block}
+  .tabs{display:flex;flex-wrap:wrap;gap:0 22px;margin-top:16px;border-bottom:1px solid var(--line)}.tabs button{padding:9px 0;font-weight:600}.tabs span{font-weight:400}.tabs button:hover{color:var(--acc)}.tabs [aria-pressed=true]{color:#134A9C;box-shadow:inset 0 -3px var(--acc)}
+  .rows{max-height:320px;overflow:hidden auto;margin:8px 0}
   summary{color:var(--acc);margin-top:12px}td{overflow-wrap:anywhere}
 </style>

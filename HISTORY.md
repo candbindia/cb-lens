@@ -2,6 +2,14 @@
 
 Newest changes are at the top. "Admin" means only people with the Admin role see it.
 
+## 9. Safer uploads
+| Change | How to use it |
+|---|---|
+| Blank cells | A blank in a master file keeps what you have. Revenue, profit, EBITDA and their date are kept or replaced together |
+| Rows that cannot be loaded | The preview lists them with the reason: no CIN, no name, or a CIN that is not valid. Small letters in a CIN are fixed |
+| Add or replace | For funding and IPO files choose **More rows for the list** (older rows stay) or **The whole list** (older rows are removed) |
+| What will change | The preview lists new rows, changed rows and rows not in the file, up to 100 of each. Master changes show the value now and after loading |
+
 ## 8. Filters back on the left
 Replaces the market map and the right-hand filter panel from 7.
 
