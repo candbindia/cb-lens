@@ -83,7 +83,8 @@ def changes(since: int, dataset: str, u=Depends(auth.user)):
             return {"reset": True}
         cols = data.columns(c)
         rows = data.rows_for(c, "where version > %s", (since,)) if n else []
-        return {"version": max([since] + [r["v"] for r in rows]), "rows": rows, "columns": cols}
+        gone = c.execute("select company_id id, version v from cbci.removed where version > %s", (since,)).fetchall()
+        return {"version": max([since] + [r["v"] for r in rows + gone]), "rows": rows, "columns": cols, "removed": [r["id"] for r in gone]}
 
 
 # ---------- company profile ----------
@@ -167,8 +168,10 @@ def company(cid: int, basis: str | None = None, u=Depends(auth.user)):
             flags.append(f"{int(r['active_loans'])} active {'loan' if int(r['active_loans']) == 1 else 'loans'}")
         if r["rating"] and re.search(r"\bD\b|\bC\b", r["rating"]):
             flags.append(f"Weak credit rating: {r['rating']}")
-        if r["fin_date"] is None:
+        if all(r[k] is None for k in ("revenue", "profit", "ebitda")):
             flags.append("No financials on record")
+        elif r["fin_date"] is None:
+            flags.append("The year of these figures is not on record")
         elif r["fin_date"] < dt.date(dt.date.today().year - 2, 3, 31):
             flags.append(f"Financials are old (as on {r['fin_date']:%b %Y})")
         funded = c.execute("""select stage, description, founders, equity_cr, valuation_cr, tracxn_url from cbci.funded_company
@@ -253,6 +256,69 @@ def edit(cid: int, body: dict = Body(...), u=Depends(auth.user)):
         return {"row": data.rows_for(c, "where id=%s", (cid,))[0]}
 
 
+THIS_YEAR = lambda: dt.date.today().year
+
+
+@app.post("/api/companies")
+def add_company(body: dict = Body(...), u=Depends(auth.user)):
+    """One company, typed in by hand. What is filled in counts as the team's own value, so a later file can't overwrite it."""
+    cin = re.sub(r"\s", "", str(body.get("cin") or "")).upper()
+    if not (load.CIN.match(cin) or load.FOREIGN.match(cin)):
+        bad("That isn't a valid CIN. It has 21 letters and numbers, like U29120TZ1987PTC002149. An LLP number looks like AAB-1234.")
+    fields = body.get("fields")
+    if not isinstance(fields, dict) or not set(fields) <= set(TEXT + NUMBER + LISTS):
+        bad("This field cannot be filled in here")
+    values = {f: clean(f, v) for f, v in fields.items()}
+    values = {f: v for f, v in values.items() if v not in (None, [])}
+    if not values.get("name"):
+        bad("Name cannot be empty")
+    if "district" in values:
+        values["district"] = load.DISTRICT_FIX.get(values["district"], values["district"])
+    year = body.get("year")
+    if year not in (None, ""):
+        if not str(year).isdigit() or not 1800 <= int(year) <= THIS_YEAR():
+            bad(f"Year: enter a year up to {THIS_YEAR()}")
+        year = dt.date(int(year), 1, 1)   # only the year is known; a file's exact date replaces it later
+    with tx() as c:
+        v = next_version(c)
+        same = c.execute("select id, name from cbci.company where cin=%s", (cin,)).fetchone()
+        if same:
+            bad(f"{same['name']} already has this CIN.", 409)
+        cols = list(values)
+        cid = c.execute(f"""insert into cbci.company(cin,inc,listed,source,overrides,version,{",".join(cols)})
+                            values(%s,%s,%s,'team',%s,%s,{",".join(["%s"] * len(cols))}) returning id""",
+                        [cin, year or None, "Yes" if cin[0] == "L" and "-" not in cin else "No", cols, v] + list(values.values())).fetchone()["id"]
+        c.execute("insert into cbci.history(company_id,field,old,new,user_email) values(%s,'created',null,%s,%s)", (cid, Jsonb(values["name"]), u["email"]))
+        # a CODISSIA company still waiting for a match is linked by its name, the way the loader does it
+        mine = load.norm(values["name"])
+        if sum(load.norm(r["name"]) == mine for r in c.execute("select name from cbci.company")) == 1:
+            waiting = [r["id"] for r in c.execute("select id, name from cbci.codissia where company_id is null") if load.norm(r["name"]) == mine]
+            if len(waiting) == 1:
+                c.execute("update cbci.codissia set company_id=%s, version=%s where id=%s", (cid, v, waiting[0]))
+    return {"id": cid}
+
+
+@app.delete("/api/companies/{cid}")
+def remove_company(cid: int, u=Depends(auth.admin)):
+    """Only for companies added by hand. One that has come in with a file since then belongs to the list."""
+    with tx() as c:
+        v = next_version(c)
+        r = company_or_404(c, cid, lock=True)
+        if r["source"] != "team":
+            bad("Only companies your team added by hand can be removed. This one is in your files.")
+        whole = c.execute("select to_jsonb(x) j from cbci.company x where id=%s", (cid,)).fetchone()["j"]
+        c.execute("delete from cbci.conflict where company_id=%s", (cid,))
+        c.execute("delete from cbci.codissia where company_id=%s and source='team'", (cid,))
+        for t in ("codissia", "ipo_listing", "funded_company", "funding_round"):
+            c.execute(f"update cbci.{t} set company_id=null where company_id=%s", (cid,))
+        c.execute("delete from cbci.company where id=%s", (cid,))
+        c.execute("insert into cbci.removed values(%s,%s) on conflict(company_id) do update set version=excluded.version", (cid, v))
+        # the whole row is kept in the history, so a mistake can still be put right in the database
+        c.execute("insert into cbci.history(company_id,field,old,new,user_email) values(%s,'removed',%s,null,%s)", (cid, Jsonb(whole), u["email"]))
+    data.invalidate()
+    return {"ok": True}
+
+
 def set_fin(c, cod_id, metric, year, value, email, v):
     row = c.execute("select * from cbci.codissia where id=%s for update", (cod_id,)).fetchone() or bad("Not found", 404)
     if metric not in rules.METRICS or year not in (0, 1, 2):
@@ -307,7 +373,7 @@ def start_figures(cid: int, body: dict = Body(...), u=Depends(auth.user)):
         key = f"{load.norm(r['name'])}#1"
         if c.execute("select 1 from cbci.codissia where key=%s", (key,)).fetchone():
             key = f"company:{cid}"
-        cod = c.execute("insert into cbci.codissia(key,company_id,name,sector,edited,entered,version) values(%s,%s,%s,%s,true,true,%s) returning id",
+        cod = c.execute("insert into cbci.codissia(key,company_id,name,sector,edited,entered,version,source) values(%s,%s,%s,%s,true,true,%s,'team') returning id",
                         (key, cid, r["name"], (r["sectors"] or [None])[0], v)).fetchone()["id"]
         for x in many:
             set_fin(c, cod, x.get("metric"), x.get("year"), x.get("value"), u["email"], v)
@@ -320,6 +386,8 @@ def undo(hid: int, u=Depends(auth.user)):
     with tx() as c:
         v = next_version(c)
         h = c.execute("select * from cbci.history where id=%s", (hid,)).fetchone() or bad("Not found", 404)
+        if h["field"] in ("created", "removed"):
+            bad("Adding a company can't be undone here. An Admin can remove it.")
         later = "The value has changed again since then. Undo the newer change first."
         if h["field"].startswith("fin."):
             _, metric, year = h["field"].split(".")

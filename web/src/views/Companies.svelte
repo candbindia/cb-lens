@@ -9,6 +9,7 @@
   import { median } from '../lib/stats.js'
   import { STAGE, sectorColor } from '../lib/look.js'
   import Filters from '../parts/Filters.svelte'
+  import AddCompany from '../parts/AddCompany.svelte'
   import Charts from './Charts.svelte'
   import Mono from '../parts/Mono.svelte'
 
@@ -23,7 +24,7 @@
   const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
 
   let shown = $state(saved('cbci-cols2') || DEFAULT), hidden = $state(saved('cbci-hide') || [])
-  let pop = $state(''), panel = $state(false)
+  let pop = $state(''), panel = $state(false), adding = $state(null)
   let sortKey = $derived(app.sort[0]), desc = $derived(app.sort[1])
   let viewName = $state(''), viewShared = $state(false), col = $state({ label: '', type: 'text', options: '' }), editing = $state(null), draft = $state('')
   let top = $state(app.listTop), height = $state(600), room = $state(1000), box = $state()
@@ -177,7 +178,7 @@
 <svelte:window onkeydown={e => { if (e.key === 'Escape' && !e.defaultPrevented) { if (pop) { pop = ''; e.preventDefault() } else if (panel) { panel = false; e.preventDefault() } } }} />
 
 {#snippet nothing()}
-  <div class="empty"><b>No companies match</b>
+  <div class="empty"><b>No companies match</b>{#if app.filters.q.trim() && !hint?.n || hint?.label === 'search'}<p>Not in the list yet? <button class="link" onclick={() => adding = app.filters.q.trim()}>Add “{app.filters.q.trim()}”</button></p>{/if}
             {#if hint}<p>The {hint.label} filter removes the most. Without it, {num(hint.n)} {hint.n === 1 ? 'company matches' : 'companies match'}.</p><div class="row"><button class="btn primary" onclick={() => { const f = $state.snapshot(app.filters); hint.off(f); app.filters = f }}>Remove the {hint.label} filter</button><button class="btn" onclick={() => app.filters = blankFilters()}>Clear all</button></div>
             {:else}<p>Taking off any one filter still leaves nothing.</p><button class="btn primary" onclick={() => app.filters = blankFilters()}>Clear all</button>{/if}</div>
 {/snippet}
@@ -195,6 +196,7 @@
       {#if !charts}<button class="btn" aria-expanded={pop === 'cols'} onclick={() => ask('cols')}>Columns</button>{/if}
       {#if charts}<button class="btn primary" disabled={!result.total} onclick={() => go('companies')}>See {on ? 'these' : 'all'} {num(result.total)} {result.total === 1 ? 'company' : 'companies'}</button>
       {:else}<button class="btn" aria-expanded={pop === 'export'} disabled={!app.me.can_export || !result.total} title={app.me.can_export ? '' : 'Ask your Admin to turn on export for you'} onclick={() => ask('export')}>Export</button>{/if}
+      {#if !charts}<button class="btn primary" onclick={() => { pop = ''; adding = '' }}>Add company</button>{/if}
       {#if pop === 'views'}
         <div class="pop fade-in"><h3>Saved views</h3>
           <div class="views">{#each app.views as v (v.id)}<div class="view"><button class:on={same(v.state)} onclick={() => use(v.state)}><span>{v.name}</span>{#if v.shared}<span class="mut">Shared</span>{/if}</button>
@@ -281,6 +283,8 @@
     {/if}
   </section>
 </div>
+
+{#if adding !== null}<AddCompany start={adding} onclose={() => adding = null} />{/if}
 
 <style>
   .layout{flex:1;min-height:0;display:flex}

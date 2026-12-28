@@ -48,7 +48,7 @@
   onMount(() => () => { app.dirty = false })
   const top = () => document.querySelector('.page')?.parentElement
   const scrollTo = () => top()?.scrollTo({ top: 0 })
-  const said = k => k.startsWith('fin.') ? `${METRICS.find(m => m[0] === k.split('.')[1])[1]} FY${YEARS[k.split('.')[2]]}` : k.startsWith('custom.') ? cols.find(x => x.key === k.slice(7))?.label || k.slice(7) : SAID[k] || k
+  const said = k => k === 'created' ? 'Company added' : k.startsWith('fin.') ? `${METRICS.find(m => m[0] === k.split('.')[1])[1]} FY${YEARS[k.split('.')[2]]}` : k.startsWith('custom.') ? cols.find(x => x.key === k.slice(7))?.label || k.slice(7) : SAID[k] || k
 
   // someone else saved while this form was open: take in what they changed, keep what was typed here, and say so
   async function merge() {
@@ -88,6 +88,10 @@
     catch (x) { toast(x.status === 409 ? 'Someone else changed this company just now. Your notes are still here; save again.' : x.message); await load() }
   }
   async function undo(h) { try { await api(`/history/${h.id}/undo`, 'POST'); toast('Change undone') } catch (x) { toast(x.message) } await reload() }
+  async function remove() {
+    if (!confirm(`Remove ${c.name} for everyone? Its notes and figures go with it.`)) return
+    try { await api('/companies/' + c.id, 'DELETE'); app.dirty = false; if (await sync()) { app.rev++; seen = app.rev } toast('Company removed'); go('companies') } catch (x) { toast(x.message) }
+  }
   async function linkCin(e) { e.preventDefault(); try { await api(`/codissia/${cod.id}/link`, 'POST', { cin }); toast('Linked'); await reload(); back() } catch (x) { toast(x.message) } }
   async function exportOne() {
     try { const a = document.createElement('a'); a.href = URL.createObjectURL(await api('/export', 'POST', { ids: [c.id] }, true)); a.download = c.name.replace(/[^\w ]/g, '').trim() + '.xlsx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000) } catch (x) { toast(x.message) }
@@ -111,7 +115,7 @@
   })
   let watch = $derived.by(() => {
     const out = [...(data?.flags || [])], m = n => measures.find(x => x.label === n)?.beats, r = cod?.fin.revenue || []
-    if (m('Profit margin') <= .25) out.push(`Margin is in the lowest quarter of its sector`)
+    if (m('Profit margin') != null && m('Profit margin') <= .25) out.push(`Margin is in the lowest quarter of its sector`)
     if (r[0] != null && r[1] != null && r[0] < r[1]) out.push('Revenue fell in FY2026')
     if (cod?.verdict && cod.fin.nta?.[0] == null) out.push('Net tangible assets not on record')
     if (cod?.capital.startsWith('Above')) out.push('Paid-up capital is ' + cod.capital.toLowerCase().replace('₹', '₹').replace(' cr ', ' Cr '))
@@ -144,11 +148,11 @@
     <div class="crumb"><button class="link" title="Esc" onclick={back}>‹ {canGoBack() ? 'Back' : 'Companies'}</button>{#if c?.sectors[0]}<span class="mut">/</span><button class="link" onclick={() => go('companies', { sel: { sectors: [c.sectors[0]] } })}>{c.sectors[0]}</button>{/if}</div>
     <div class="who"><Mono name={c?.name || cod.name} sector={c?.sectors[0]} size={52} />
       <div class="names"><h1>{c?.name || cod.name}</h1>
-        {#if c}<div class="facts"><code>{c.cin}</code><b class:live={c.status === 'Active'} class:off={c.status && c.status !== 'Active' && c.status !== 'Not known'}>{c.status && c.status !== 'Not known' ? c.status : 'Status not on record'}</b>{#if c.district}<span>{c.district}</span>{/if}{#if c.subsectors[0]}<span>{c.subsectors[0]}</span>{/if}{#if c.inc}<span>Since {c.inc.slice(0, 4)}</span>{/if}
+        {#if c}<div class="facts"><code>{c.cin}</code><b class:live={c.status === 'Active'} class:off={c.status && c.status !== 'Active' && c.status !== 'Not known'}>{c.status && c.status !== 'Not known' ? c.status : 'Status not on record'}</b>{#if c.district}<span>{c.district}</span>{/if}{#if c.subsectors[0]}<span>{c.subsectors[0]}</span>{/if}{#if c.inc}<span>Since {c.inc.slice(0, 4)}</span>{/if}{#if c.source === 'team'}<span class="tag blue" title="Typed in by hand, not from a file">Added by your team</span>{/if}
           {#if link(c.website)}<a href={link(c.website)} target="_blank" rel="noreferrer">Website</a>{/if}{#if link(c.tracxn_url)}<a href={link(c.tracxn_url)} target="_blank" rel="noreferrer">Tracxn</a>{/if}</div>
         {:else}<div class="facts"><b class="off">Not matched to the master database</b></div>{/if}</div>
       <div class="row acts">{#if editing}<button class="btn primary" disabled={saving || !edits.length} onclick={save}>{saving ? 'Saving…' : edits.length ? `Save ${edits.length} ${edits.length === 1 ? 'change' : 'changes'}` : 'No changes yet'}</button><button class="btn" onclick={() => { editing = false; load() }}>Cancel</button>
-        {:else}<button class="btn" onclick={startEdit}>Edit</button>{#if c}{#if app.me.can_export}<button class="btn" onclick={exportOne}>Export</button>{/if}<button class="btn primary" onclick={() => openCompare(c.id, 'one')}>Compare with a company</button>{/if}{/if}</div></div>
+        {:else}<button class="btn" onclick={startEdit}>Edit</button>{#if c}{#if c.source === 'team' && app.me.role === 'admin'}<button class="btn danger" onclick={remove}>Remove</button>{/if}{#if app.me.can_export}<button class="btn" onclick={exportOne}>Export</button>{/if}<button class="btn primary" onclick={() => openCompare(c.id, 'one')}>Compare with a company</button>{/if}{/if}</div></div>
     {#if !editing}<nav aria-label="On this page">{#each parts as [k, l]}<button class:on={here === k} aria-current={here === k ? 'true' : undefined} onclick={() => jump(k)}>{l}</button>{/each}</nav>{/if}
   </header>
 
@@ -244,7 +248,7 @@
 
       <section class="box" id="p-history"><h3>History</h3>
         {#if data.history.length}<table class="plain hist"><thead><tr><th style="width:17%">When</th><th style="width:20%">Who</th><th style="width:18%">What</th><th>Before</th><th>After</th><th style="width:90px"></th></tr></thead><tbody>
-          {#each data.history as h (h.id)}<tr><td>{new Date(h.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</td><td>{h.user_email}</td><td>{said(h.field)}</td><td>{CRORES.includes(h.field) ? money(h.old) : text(h.old) || 'blank'}</td><td><b>{CRORES.includes(h.field) ? money(h.new) : text(h.new) || 'blank'}</b></td><td><button class="btn" onclick={() => undo(h)}>Undo</button></td></tr>{/each}</tbody></table>
+          {#each data.history as h (h.id)}<tr><td>{new Date(h.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</td><td>{h.user_email}</td><td>{said(h.field)}</td><td>{h.field === 'created' ? '' : CRORES.includes(h.field) ? money(h.old) : text(h.old) || 'blank'}</td><td><b>{CRORES.includes(h.field) ? money(h.new) : text(h.new) || 'blank'}</b></td><td>{#if h.field !== 'created'}<button class="btn" onclick={() => undo(h)}>Undo</button>{/if}</td></tr>{/each}</tbody></table>
         {:else}<p class="mut">No changes yet. Every edit your team makes is listed here and can be undone.</p>{/if}</section>
     </div>
   {/if}

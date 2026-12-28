@@ -46,11 +46,13 @@ export async function sync() {
   if (!D) return false
   const c = await api(`/changes?since=${D.version}&dataset=${encodeURIComponent(D.dataset)}`)
   if (c.reset) { await idb('readwrite', s => s.clear()); D = await api('/snapshot'); index(); save(); return 'reset' }
+  // a removed company leaves a gap in every column, so the list is fetched again; it happens rarely
+  if (c.removed?.some(id => rowOf.has(id))) { D = await api('/snapshot'); index(); save(); return true }
   const colsChanged = JSON.stringify(c.columns) !== JSON.stringify(D.columns)
   D.columns = c.columns
   for (const r of c.rows) {
-    const i = rowOf.get(r.id)
-    if (i === undefined) continue
+    let i = rowOf.get(r.id)
+    if (i === undefined) { i = D.n++; D.id[i] = r.id; rowOf.set(r.id, i) }   // added since this list was fetched
     for (const k of ['cin', 'name', 'inc', 'v', 'cap', 'revenue', 'profit', 'ebitda', 'equity']) D[k][i] = r[k]
     for (const k of ['district', 'city', 'pin', 'entity_type', 'status', 'screen', 'ipo']) D[k].i[i] = code(k, r[k])
     for (const k of ['sectors', 'subsectors']) D[k].i[i] = r[k].map(t => code(k, t))

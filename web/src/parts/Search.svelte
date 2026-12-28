@@ -35,7 +35,7 @@
 
 <div class="search" onfocusout={e => { if (!e.currentTarget.contains(e.relatedTarget)) open = false }}>
   <label><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M16.5 16.5L21 21"></path></svg>
-    <input bind:this={box} type="search" aria-label="Search company name or CIN" placeholder="Search {num(D.n)} companies by name or CIN" title="Ctrl + K"
+    <input bind:this={box} type="search" aria-label="Search company name or CIN" placeholder="Search {(app.rev, num(D.n))} companies by name or CIN" title="Ctrl + K"
       bind:value={() => live ? app.filters.q : text, v => { if (live) app.filters.q = v; else { text = v; open = true; at = 0 } }} onfocus={() => open = true} onkeydown={key}><kbd>Ctrl K</kbd></label>
   {#if open && !live && text.trim().length > 1}
     <div class="list fade-in">

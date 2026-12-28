@@ -87,7 +87,7 @@
   <div class="shell">
     <nav aria-label="Main" class:wide>
       <div class="logo"><b>C&amp;B</b>{#if wide}<span>Lens</span>{@render fold()}{/if}</div>
-      {@render item('companies', 'Companies', num(D.n), () => go('companies'))}
+      {@render item('companies', 'Companies', (app.rev, num(D.n)), () => go('companies'))}
       {@render item('insights', 'Insights', '', () => go('insights'))}
       {#if wide}<h2>IPO</h2>{:else}<hr>{/if}
       {@render item('pipeline', 'Pipeline', num(app.me.pipeline), () => openIpo('pipeline'))}

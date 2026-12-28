@@ -2,6 +2,15 @@
 
 Newest changes are at the top. "Admin" means only people with the Admin role see it.
 
+## 13. Add a company by hand
+- **Add company** on the Companies page. Only the name and CIN are needed. The year and type are filled in from the CIN.
+- A CIN that is already in the list is refused, with a link to that company. A similar name only warns.
+- Everyone can add. Only an Admin can remove, and only a company that hasn't come in with a file yet.
+- A later master file with the same CIN updates that company. Your team's values stay, and clashes go to Differences.
+- A CODISSIA company with the same name that was not linked to a company page is linked on its own.
+- Fixed: a company with no profit figure was told its margin is in the lowest quarter of its sector.
+- Fixed: "No financials on record" showed even when there were some figures.
+
 ## 12. New look for Compare, Admin and sign-in
 - **Compare, one company:** two companies face each other, one row per figure. The higher one is bold. A loss is striped red. Below: a short summary in words, and both IPO checks. **Swap sides** turns them round.
 - **Compare, whole sector:** same figures as before, in the new style.

@@ -60,6 +60,10 @@ alter table cbci.upload add column if not exists replaced jsonb;
 alter table cbci.upload add column if not exists undone_at timestamptz;
 create table if not exists cbci.undo_row(
   id serial primary key, upload_id int not null, tbl text not null, row_id int not null, before jsonb, after jsonb not null);
+-- companies added by hand have source 'team'; a removed one is remembered here, so every open screen drops it
+create table if not exists cbci.removed(company_id int primary key, version bigint not null);
+-- 'team' marks three-year figures typed in for a company that is not in the CODISSIA file
+alter table cbci.codissia add column if not exists source text not null default 'file';
 do $$ declare t text; begin
   for t in select tablename from pg_tables where schemaname='cbci' loop
     execute format('alter table cbci.%I enable row level security', t);
