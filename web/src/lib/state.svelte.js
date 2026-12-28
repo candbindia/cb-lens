@@ -1,10 +1,10 @@
 import { blankFilters } from './engine.js'
 import { api } from './api.js'
 export const app = $state({ me: null, rev: 0, view: 'companies', filters: blankFilters(), sort: ['revenue', true], listTop: 0,
-  company: null, ipoTab: 'pipeline', compare: null, versus: null, compareMode: 'sector', cards: [], dirty: false, toast: '', views: [], part: '' })
+  company: null, ipoTab: 'pipeline', compare: null, versus: null, compareMode: 'sector', cards: [], dirty: false, toast: '', views: [], part: 'upload' })
 
 // Every move to another page is a step in the browser's history, so Back, Esc and the page's own Back all do the same thing.
-const KEYS = ['view', 'company', 'ipoTab', 'compare', 'versus', 'compareMode', 'cards']
+const KEYS = ['view', 'company', 'ipoTab', 'compare', 'versus', 'compareMode', 'cards', 'part']
 const snap = () => Object.fromEntries(KEYS.map(k => [k, $state.snapshot(app[k])]))
 let trail = [], at = 0, skip = false
 const stay = () => app.dirty && !confirm('Leave without saving your changes?')
@@ -35,13 +35,10 @@ export function go(view, filters) {
   if (filters) { app.filters = { ...blankFilters(), ...filters }; app.listTop = 0 }
 }
 export const openProfile = p => visit({ view: 'company', company: p })
-// Admin is one long page; part is the section to land on
-export function openAdmin(part) {
-  if (app.view === 'admin') document.getElementById('a-' + part)?.scrollIntoView()
-  else { app.part = part; go('admin') }
-}
+export const openAdmin = part => (app.view !== 'admin' || app.part !== part) && visit({ view: 'admin', part, cards: [] })
 export const openIpo = tab => visit({ view: 'ipo', ipoTab: tab, cards: [] })
 export const openCompare = (id, mode = 'sector') => visit({ view: 'compare', compare: id, versus: null, compareMode: mode })
+export const swapCompare = () => visit({ compare: app.versus, versus: app.compare, compareMode: 'one' })
 export const leaveCompare = back
 
 // saved views are listed in the sidebar, on both list pages and under More, so they are kept in one place

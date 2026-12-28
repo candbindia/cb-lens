@@ -65,6 +65,27 @@ def evaluate(fin, entered=None, capital_cr=None, t=None):
             "routes": [{"route": r, "checks": [{"text": x, "ok": bool(ok)} for x, ok in c]} for r, c in routes.items()]}
 
 
+def marks(fin, found, capital):
+    """The screen in four words per company: yes, no, "?" (not on record) or "" (this route doesn't ask).
+    A company that fits no route is held against NSE Emerge, the route that asks for the least."""
+    verdict = found["verdict"]
+    if not verdict:
+        return None
+    route = verdict if verdict in (MB, BSE, NSE) else NSE
+    checks = next(r["checks"] for r in found["routes"] if r["route"] == route)
+    e, nw, nta = (_v(fin, m) for m in ("ebitda", "networth", "nta"))
+
+    def mark(word, known):
+        ok = all(c["ok"] for c in checks if word in c["text"])
+        return ("yes" if ok else "no") if known else "?"
+    years = {MB: 3, BSE: 2, NSE: 1}[route]
+    return {"route": route,
+            "ebitda": mark("EBITDA", _n(e) == 3),
+            "networth": mark("et worth", _n(nw[:years]) == years),
+            "assets": "" if route == NSE else mark("tangible", _n(nta) == 3 if route == MB else nta[0] is not None),
+            "capital": "" if route == MB else "?" if capital in ("", "Not checked") else "no" if capital.startswith("Above") else "yes"}
+
+
 def ratios(fin):
     """The C&B score columns, shown side by side: growth, EBITDA margin, PAT margin, debt/net worth."""
     rev, e, pat, nw, debt = (_v(fin, m) for m in ("revenue", "ebitda", "pat", "networth", "debt"))

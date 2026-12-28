@@ -3,8 +3,8 @@
   import { D } from '../lib/store.js'
   import { blankFilters } from '../lib/engine.js'
   import { app, toggle } from '../lib/state.svelte.js'
-  import { num } from '../lib/format.js'
   import Facet from './Facet.svelte'
+  import Panel from './Panel.svelte'
   let { facets, total, on, open = false, onclose } = $props()
   let facet = $derived(Object.fromEntries(facets.map(x => [x.key, x])))
   let mine = $derived(facets.filter(x => x.key.startsWith('custom.')))
@@ -26,9 +26,7 @@
   </div>
 {/snippet}
 
-<aside class:open aria-label="Filters">
-  <div class="top"><h2>Filters</h2>{#if on}<button class="link" onclick={() => app.filters = blankFilters()}>Clear all filters</button>{/if}<button class="btn primary done" onclick={onclose}>Show {num(total)}</button></div>
-  <div class="groups">
+<Panel {on} {total} {open} {onclose} onclear={() => app.filters = blankFilters()}>
     <h3>Company</h3>
     {@render pick('district', true)}{@render pick('sectors', app.filters.sel.sectors?.length > 0)}{@render pick('status', app.filters.sel.status?.length > 0)}
     <details open={more}><summary>More company filters</summary>
@@ -50,16 +48,4 @@
         {#if c.type === 'text'}<input class="full" placeholder="Contains" aria-label={c.label} value={f.range[c.key]?.text || ''} oninput={e => setRange(c.key, 'text', e.target.value)}>
         {:else}{#each ['from', 'to'] as part}<input type={c.type === 'date' ? 'date' : 'number'} placeholder={part === 'from' ? 'From' : 'To'} aria-label="{c.label} {part}" value={f.range[c.key]?.[part] || ''} oninput={e => setRange(c.key, part, e.target.value)}>{/each}{/if}</div>
     {/each}
-  </div>
-</aside>
-
-<style>
-  aside{width:262px;flex:none;min-height:0;display:flex;flex-direction:column;background:var(--card);border-right:1px solid var(--edge)}
-  .top{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:13px 16px 11px;border-bottom:1px solid var(--line)}h2{margin:0;font-size:17px}.done{display:none}
-  .groups{flex:1;min-height:0;overflow:hidden auto;padding:0 16px 26px}
-  h3{margin:18px 0 6px;font-size:14px;color:var(--mut)}
-  details{border-top:1px solid var(--line)}summary{padding:11px 0;font-weight:600;cursor:pointer;color:var(--acc)}
-  .range{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:11px 0;border-top:1px solid var(--line)}
-  .range strong,.full,.blank{grid-column:1/-1}.range input:not([type=checkbox]){width:100%}.blank{display:flex;gap:9px;align-items:center}.seg button{flex:1}
-  @media (max-width:800px){aside{display:none;width:100%;border:0}aside.open{display:flex}.done{display:block}}
-</style>
+</Panel>

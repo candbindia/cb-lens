@@ -143,7 +143,12 @@ def compare_company(cid: int, by: str | None = None, tag: str | None = None, dis
 @app.get("/api/companies/{cid}/versus/{other}")
 def versus_company(cid: int, other: int, u=Depends(auth.user)):
     with tx() as c:
-        return compare.versus(company_or_404(c, cid), company_or_404(c, other))
+        out = compare.versus(company_or_404(c, cid), company_or_404(c, other))
+        t = data.thresholds(c)
+        for side in (out["mine"], out["other"]):
+            k = c.execute("select fin,entered from cbci.codissia where company_id=%s order by entered desc, id limit 1", (side["id"],)).fetchone()
+            side["ipo"] = screened(k, side["cap"], t) if k else None
+        return out
 
 
 @app.get("/api/companies/{cid}")
@@ -384,23 +389,50 @@ def listings(u=Depends(auth.user)):
     return [{**r, "listed_on": r["listed_on"] and r["listed_on"].isoformat()} for r in rows]
 
 
+def screened(row, cap, t):
+    """The three-year verdict and the four checks for one company."""
+    cap = cap / 1e7 if cap is not None else None
+    e = rules.evaluate(row["fin"], row["entered"], cap, t)
+    # evaluate() words the capital check only for a company that fits an SME route
+    within = e["capital"] or ("" if cap is None else "Above" if cap > t["sme_capital_cap"] else "Within")
+    return {"verdict": e["verdict"], "status": e["status"], "capital": e["capital"], "marks": rules.marks(row["fin"], e, within)}
+
+
+def pipeline(c):
+    t, out = data.thresholds(c), []
+    for r in c.execute("""select k.*, m.cin, m.cap, m.district, m.custom from cbci.codissia k
+                          left join cbci.company m on m.id=k.company_id order by k.id""").fetchall():
+        x = rules.ratios(r["fin"])
+        years = ((r["fin"].get("revenue") or []) + [None] * 3)[:3]
+        out.append({"id": r["id"], "company_id": r["company_id"], "name": r["name"], "cin": r["cin"], "sector": r["sector"],
+                    "district": r["district"], "custom": r["custom"] or {}, "contacts": len(r["contacts"]),
+                    **screened(r, r["cap"], t),
+                    "revenue": years[0], "years": years, "growth": x["growth"][0],
+                    "ebitda_margin": x["ebitda_margin"][0], "pat_margin": x["pat_margin"][0]})
+    return out
+
+
 @app.get("/api/ipo")
 def ipo(u=Depends(auth.user)):
     with tx() as c:
-        t = data.thresholds(c)
-        rows = c.execute("""select k.*, m.cin, m.cap, m.district, m.custom from cbci.codissia k
-                            left join cbci.company m on m.id=k.company_id order by k.id""").fetchall()
-    out = []
-    for r in rows:
-        cap = r["cap"] / 1e7 if r["cap"] is not None else None
-        e = rules.evaluate(r["fin"], r["entered"], cap, t)
-        x = rules.ratios(r["fin"])
-        out.append({"id": r["id"], "company_id": r["company_id"], "name": r["name"], "cin": r["cin"], "sector": r["sector"],
-                    "district": r["district"], "custom": r["custom"] or {}, "contacts": len(r["contacts"]),
-                    "verdict": e["verdict"], "status": e["status"], "capital": e["capital"],
-                    "revenue": (r["fin"].get("revenue") or [None])[0], "growth": x["growth"][0],
-                    "ebitda_margin": x["ebitda_margin"][0], "pat_margin": x["pat_margin"][0]})
-    return out
+        return pipeline(c)
+
+
+@app.post("/api/ipo/export")
+def ipo_export(body: dict = Body(...), u=Depends(auth.user)):
+    ids = export_ids(body, u)
+    with tx() as c:
+        rows, cols = {r["id"]: r for r in pipeline(c)}, data.columns(c)
+    head = ["Company", "CIN", "Sector", "District", "Route", "Status", "Capital"] + [f"Revenue {y} (Cr)" for y in rules.YEARS] + [
+        "Revenue growth %", "EBITDA margin %", "Profit margin %", "EBITDA check", "Net worth check", "Assets check", "Capital check"]
+    say = {"yes": "Met", "no": "Not met", "?": "Not on record", "": "Not needed"}
+
+    def line(r):
+        m = r["marks"]
+        return [r["name"], r["cin"], r["sector"], r["district"], r["verdict"] or "No figures yet", r["status"], r["capital"], *r["years"],
+                *(None if r[k] is None else round(r[k] * 100, 2) for k in ("growth", "ebitda_margin", "pat_margin")),
+                *(say[m[k]] if m else None for k in ("ebitda", "networth", "assets", "capital")), *(r["custom"].get(x["key"]) for x in cols)]
+    return workbook("IPO pipeline", head + [x["label"] for x in cols], [line(rows[i]) for i in ids if i in rows], "ipo-pipeline.xlsx")
 
 
 @app.get("/api/codissia/{cod_id}")
@@ -430,19 +462,16 @@ EXPORT = {"name": "Company", "cin": "CIN", "inc": "Incorporated", "entity_type":
           "ebitda": "EBITDA (INR)", "equity": "Equity raised (INR)", "emails": "Email", "address": "Address", "website": "Website"}
 
 
-@app.post("/api/export")
-def export(body: dict = Body(...), u=Depends(auth.user)):
+def export_ids(body, u):
     if not u["can_export"]:
         bad("Export is switched off for your account. Ask your Admin.", 403)
-    ids = [int(i) for i in body.get("ids", [])]
-    if not ids:
-        bad("Nothing to export")
-    with tx() as c:
-        rows = {r["id"]: r for r in c.execute("select * from cbci.company where id = any(%s)", (ids,))}
-        cols = data.columns(c)
+    return [int(i) for i in body.get("ids", [])] or bad("Nothing to export")
+
+
+def workbook(title, head, rows, filename):
     wb = Workbook(write_only=True)
-    ws = wb.create_sheet("Companies")
-    ws.append(list(EXPORT.values()) + [x["label"] for x in cols])
+    ws = wb.create_sheet(title)
+    ws.append(head)
 
     def cell(v):
         if isinstance(v, list):
@@ -451,14 +480,22 @@ def export(body: dict = Body(...), u=Depends(auth.user)):
         if isinstance(v, str):
             x.data_type = "s"  # text stays text, even if it starts with "="
         return x
-    for i in ids:
-        r = rows.get(i)
-        if r:
-            ws.append([cell(r[k]) for k in EXPORT] + [cell(r["custom"].get(x["key"])) for x in cols])
+    for r in rows:
+        ws.append([cell(v) for v in r])
     buf = io.BytesIO()
     wb.save(buf)
     return Response(buf.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    headers={"Content-Disposition": 'attachment; filename="companies.xlsx"'})
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+@app.post("/api/export")
+def export(body: dict = Body(...), u=Depends(auth.user)):
+    ids = export_ids(body, u)
+    with tx() as c:
+        rows = {r["id"]: r for r in c.execute("select * from cbci.company where id = any(%s)", (ids,))}
+        cols = data.columns(c)
+    return workbook("Companies", list(EXPORT.values()) + [x["label"] for x in cols],
+                    [[rows[i][k] for k in EXPORT] + [rows[i]["custom"].get(x["key"]) for x in cols] for i in ids if i in rows], "companies.xlsx")
 
 
 # ---------- saved views ----------
@@ -533,7 +570,10 @@ def admin_page(u=Depends(auth.admin)):
         return {"users": c.execute("select email,name,role,can_export,active from cbci.app_user order by email").fetchall(),
                 "conflicts": c.execute("select x.*, m.name, m.cin from cbci.conflict x join cbci.company m on m.id=x.company_id "
                                        "order by x.id limit 500").fetchall(),
-                "thresholds": data.thresholds(c)}
+                "conflict_count": c.execute("select count(*) n from cbci.conflict").fetchone()["n"],
+                "filled": {r["key"]: r["n"] for r in c.execute("select x.key, count(*) n from cbci.company m, jsonb_each_text(m.custom) x "
+                                                               "where m.custom <> '{}' and x.value <> '' group by x.key")},
+                "columns": data.columns(c), "thresholds": data.thresholds(c), "defaults": rules.DEFAULTS}
 
 
 @app.post("/api/admin/users")
@@ -572,20 +612,38 @@ def save_thresholds(body: dict = Body(...), u=Depends(auth.admin)):
     return {"ok": True}
 
 
+def settle(c, x, use, v, u):
+    if use == "file":
+        company_or_404(c, x["company_id"], lock=True)
+        f, val = x["field"], x["file_value"]
+        c.execute(f'update cbci.company set "{f}"=%s, overrides=array_remove(overrides,%s), version=%s where id=%s',
+                  (val, f, v, x["company_id"]))
+        c.execute("insert into cbci.history(company_id,field,old,new,user_email) values(%s,%s,%s,%s,%s)",
+                  (x["company_id"], f, Jsonb(x["team_value"]), Jsonb(val), u["email"]))
+    c.execute("delete from cbci.conflict where id=%s", (x["id"],))
+
+
 @app.post("/api/admin/conflicts/{xid}")
 def resolve(xid: int, body: dict = Body(...), u=Depends(auth.admin)):
     with tx() as c:
         v = next_version(c)
         x = c.execute("select * from cbci.conflict where id=%s", (xid,)).fetchone() or bad("Not found", 404)
-        if body.get("use") == "file":
-            r = company_or_404(c, x["company_id"], lock=True)
-            f, val = x["field"], x["file_value"]
-            c.execute(f'update cbci.company set "{f}"=%s, overrides=array_remove(overrides,%s), version=%s where id=%s',
-                      (val, f, v, x["company_id"]))
-            c.execute("insert into cbci.history(company_id,field,old,new,user_email) values(%s,%s,%s,%s,%s)",
-                      (x["company_id"], f, Jsonb(x["team_value"]), Jsonb(val), u["email"]))
-        c.execute("delete from cbci.conflict where id=%s", (xid,))
+        settle(c, x, body.get("use"), v, u)
     return {"ok": True}
+
+
+@app.post("/api/admin/conflicts")
+def resolve_many(body: dict = Body(...), u=Depends(auth.admin)):
+    """The ones the Admin was looking at, together: all of them or none."""
+    ids = [int(i) for i in body.get("ids", [])]
+    if body.get("use") not in ("team", "file") or not ids:
+        bad("Nothing to settle")
+    with tx() as c:
+        v = next_version(c)
+        rows = c.execute("select * from cbci.conflict where id = any(%s) order by company_id, id", (ids,)).fetchall()
+        for x in rows:
+            settle(c, x, body["use"], v, u)
+    return {"settled": len(rows)}
 
 
 static = Path(os.environ.get("WEB_DIR", Path(__file__).resolve().parents[2] / "web" / "dist"))

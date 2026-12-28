@@ -11,7 +11,7 @@ export function sectorColor(s) {
 }
 export const initials = n => { const w = n.replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/); return ((w[0]?.[0] || '') + (w[1]?.[0] || '')).toUpperCase() || '?' }
 // the three-year verdict where there is one, else the one-year rough screen
-export const STAGE = { 'Mainboard – Profitability Route': ['Mainboard', 'good'], 'BSE SME': ['BSE SME', 'hot'], 'NSE Emerge (SME)': ['NSE Emerge', 'hot'], 'Not Eligible': ['Not eligible', ''],
-  'Insufficient Data': ['More data needed', ''], 'Mainboard-scale': ['Mainboard-scale', 'good'], 'SME-scale': ['SME-scale', 'hot'] }
+export const STAGE = { 'Mainboard – Profitability Route': ['Mainboard', 'blue'], 'BSE SME': ['BSE SME', 'hot'], 'NSE Emerge (SME)': ['NSE Emerge', 'hot'], 'Not Eligible': ['Not eligible', ''],
+  'Insufficient Data': ['More data needed', ''], 'Mainboard-scale': ['Mainboard-scale', 'blue'], 'SME-scale': ['SME-scale', 'hot'] }
 export const shades = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)']
 export const shadeInk = ['var(--ink)', 'var(--ink)', '#0B1420', '#fff', '#fff']

@@ -93,7 +93,8 @@ def build(c, r, by=None, tag=None, district=False, similar=False):
 
 
 def versus(a, b):
-    """Two companies, the same measures for each."""
+    """Two companies, the same measures for each. Paid-up capital comes last: only this page shows it."""
+    both = MEASURES + [("Paid-up capital", "money", lambda r: r["cap"])]
     one = lambda r: {"id": r["id"], "name": r["name"], "district": r["district"], "status": r["status"],
-                     "sectors": r["sectors"], "values": [get(r) for _, _, get in MEASURES]}
-    return {"mine": one(a), "other": one(b)}
+                     "sectors": r["sectors"], "cap": r["cap"], "values": [get(r) for _, _, get in both]}
+    return {"mine": one(a), "other": one(b), "measures": [{"label": l, "kind": k} for l, k, _ in both]}

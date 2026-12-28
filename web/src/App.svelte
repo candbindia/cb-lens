@@ -34,7 +34,7 @@
       else error = e.message
     }
   }
-  async function leave() { menu = false; app.dirty = false; signOut(); await forget(); ready = false; authed = false; app.me = null; app.view = 'companies'; app.views = []; resetTrail() }
+  async function leave() { menu = false; app.dirty = false; signOut(); await forget(); ready = false; authed = false; app.me = null; app.view = 'companies'; app.views = []; app.part = 'upload'; resetTrail() }
 
   let busy = false, missed = 0
   async function poll() {
@@ -65,14 +65,15 @@
   Object.assign(ICON, { insights: 'M3 21h18M6 21v-8M11 21V5M16 21v-11M21 21V8', pipeline: 'M3 5h18l-7 8v6l-4 2v-8z', listed: ICON.ipo, view: 'M6 3h12v18l-6-5-6 5z', thin: 'M4 4h16v16H4zM10 4v16M17 9l-3 3 3 3', wide: 'M4 4h16v16H4zM10 4v16M14 9l3 3-3 3' })
   // a company page belongs to the list it is found in
   let on = $derived(app.view === 'ipo' ? app.ipoTab : { company: 'companies', compare: 'companies' }[app.view] || app.view)
+  // on a phone, Listed IPOs and Admin live under More
+  let lit = $derived(room <= 800 && ['listed', 'admin'].includes(on) ? 'more' : on)
   const to = part => { menu = false; openAdmin(part) }
-  let old = $derived(['ipo', 'compare', 'admin'].includes(app.view))
 </script>
 
 {#snippet icon(id)}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={ICON[id]}></path></svg>{/snippet}
 {#snippet fold()}<button class="fold" aria-label={wide ? 'Close sidebar' : 'Open sidebar'} title={wide ? 'Close sidebar' : 'Open sidebar'} onclick={flip}>{@render icon(wide ? 'thin' : 'wide')}</button>{/snippet}
 {#snippet item(id, label, count, open)}
-  <button class={id} class:on={on === id} aria-current={on === id ? 'page' : undefined} onclick={open}>{@render icon(id)}<span>{label}</span>
+  <button class={id} class:on={lit === id} aria-current={lit === id ? 'page' : undefined} onclick={open}>{@render icon(id)}<span>{label}</span>
     {#if wide && count}<small>{count}</small>{/if}{#if id === 'admin' && app.me.conflicts}<em title="Differences to review">{app.me.conflicts}</em>{/if}</button>
 {/snippet}
 <svelte:window bind:innerWidth={room} />
@@ -111,7 +112,7 @@
             <button class="out" onclick={leave}>Sign out</button></div>{/if}
         </div>
       </header>
-      <main class:old class:fill={['companies', 'insights'].includes(app.view) || (app.view === 'ipo' && app.ipoTab === 'listed')}>
+      <main class:fill={['companies', 'insights'].includes(app.view) || (app.view === 'ipo' && app.ipoTab === 'listed')}>
         {#if app.view === 'companies' || app.view === 'insights'}<Companies />
         {:else if app.view === 'company'}{#key JSON.stringify(app.company)}<Company />{/key}
         {:else if app.view === 'ipo'}
@@ -151,12 +152,11 @@
   .pop{position:absolute;right:0;top:calc(100% + 8px);z-index:30;display:grid;background:var(--card);border-radius:6px;box-shadow:var(--shadow);padding:6px 0;min-width:230px;max-width:80vw}
   .who{display:grid;padding:8px 16px 11px;border-bottom:1px solid var(--line);margin-bottom:6px;overflow-wrap:anywhere}.pop button{text-align:left;padding:9px 16px}.pop button:hover{background:var(--panel)}.out:not(:nth-child(2)){border-top:1px solid var(--line);margin-top:6px}
   main{flex:1;min-height:0;overflow:hidden auto}
-  main.old{background:var(--card);--page:24px}
   main.fill{display:flex;flex-direction:column;overflow:hidden}
   .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--rail);color:#fff;padding:11px 15px;border-radius:4px;z-index:50;width:max-content;max-width:90vw;box-shadow:var(--shadow)}
   @media (max-width:800px){
     .shell{flex-direction:column-reverse}.logo,nav hr,nav .foot,nav .listed,footer{display:none}
     nav{width:100%;flex-direction:row;gap:0;overflow:hidden}nav button{flex:1;margin:0;border-radius:0}nav .more{display:flex}
-    .side{min-height:0}.me,.review,.gap{display:none}.toast{bottom:76px}main.old{--page:14px}
+    .side{min-height:0}.me,.review,.gap{display:none}.toast{bottom:76px}
   }
 </style>

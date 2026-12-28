@@ -19,7 +19,7 @@ for path in ["/me", "/snapshot", "/ipo", "/companies/100", "/views", "/admin"]:
     check("no token refused " + path, call(path)[0] == 401)
 check("forged token refused", call("/me", token=A[:-4] + "0000")[0] == 401)
 for path, method, body in [("/admin", "GET", None), ("/admin/users", "POST", {"email": "x@y.zz", "role": "admin"}),
-                           ("/admin/thresholds", "POST", {}), ("/columns/abc", "DELETE", None), ("/codissia/1/link", "POST", {"cin": "X"})]:
+                           ("/admin/thresholds", "POST", {}), ("/columns/abc", "DELETE", None), ("/codissia/1/link", "POST", {"cin": "X"}), ("/admin/conflicts", "POST", {"use": "file", "ids": [1]})]:
     check("member blocked from " + path, call(path, method, body, M)[0] == 403)
 check("member cannot export", call("/export", "POST", {"ids": [1]}, M)[0] == 403)
 cid = call("/ipo", token=A)[1]

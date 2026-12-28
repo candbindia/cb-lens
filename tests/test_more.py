@@ -35,17 +35,17 @@ with sync_playwright() as p:
     m.reload(); m.wait_for_selector("nav"); m.click("nav button:has-text('Companies')"); m.click("button:has-text('Saved views')"); m.click(".view button:has-text('Scored')"); m.wait_for_timeout(500)
     a.keyboard.press("Escape"); a.click(".chips button:has-text('Clear all')")
     check("shared view opens for a colleague", m.inner_text(".count b") == "1")
-    a.click("nav button:has-text('Admin')"); a.wait_for_selector("input[aria-label='Column name']")
-    f = a.locator("input[aria-label='Column name']").first; f.fill("Fit score"); f.press("Tab"); a.wait_for_timeout(1000)
+    a.click("nav button:has-text('Admin')"); a.click("nav button:has-text('Team columns')"); a.locator(".tr button:has-text('Edit')").first.click()
+    f = a.locator("input[aria-label='Column name']").first; f.fill("Fit score"); a.click(".edit button:has-text('Save')"); a.wait_for_timeout(1000)
     m.wait_for_timeout(6000); check("rename reaches colleague", "Fit score" in m.inner_text(".th"))
-    a.locator(".line", has_text="date").locator("button:has-text('Remove')").click(); a.wait_for_timeout(1000)
+    a.locator(".tr", has_text="Date").locator("button:has-text('Delete')").click(); a.click("button:has-text('Delete column')"); a.wait_for_timeout(1000)
     m.wait_for_timeout(6000); check("removed column disappears", "Next call" not in m.inner_text(".th"))
-    cap = a.get_by_label("Mainboard: 3-year average EBITDA")
+    a.click("nav button:has-text('IPO rules')"); cap = a.get_by_label("Mainboard: 3-year average EBITDA")
     def mainboard():
         a.click("nav button:has-text('Companies')"); a.wait_for_timeout(1500); a.click(".quick button:has-text('Mainboard-scale')"); t = a.inner_text(".count b"); a.click(".quick button:has-text('All')"); a.click("nav button:has-text('Admin')"); return t
-    before = mainboard(); cap.fill("100"); a.click("button:has-text('Save thresholds')"); a.wait_for_timeout(5000); after = mainboard()
+    before = mainboard(); cap.fill("100"); a.click("button:has-text('Save rules')"); a.wait_for_timeout(5000); after = mainboard()
     check("threshold change re-screens companies", before != after, (before, after))
-    a.wait_for_selector("input[aria-label='Column name']"); cap.fill("15"); a.click("button:has-text('Save thresholds')"); a.wait_for_timeout(4000)
+    cap.wait_for(); cap.fill("15"); a.click("button:has-text('Save rules')"); a.wait_for_timeout(4000)
     # repeat visit and scrolling
     t = time.time(); a.reload(); a.wait_for_selector("nav"); print("repeat visit, ready in", round(time.time() - t, 2), "s")
     a.click("nav button:has-text('Companies')"); a.wait_for_selector(".body .tr")

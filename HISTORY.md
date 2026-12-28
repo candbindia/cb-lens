@@ -2,6 +2,22 @@
 
 Newest changes are at the top. "Admin" means only people with the Admin role see it.
 
+## 12. New look for Compare, Admin and sign-in
+- **Compare, one company:** two companies face each other, one row per figure. The higher one is bold. A loss is striped red. Below: a short summary in words, and both IPO checks. **Swap sides** turns them round.
+- **Compare, whole sector:** same figures as before, in the new style.
+- **Admin** is five pages: Upload data, Differences, People, Team columns and IPO rules. A file being checked stays there while you look at another page.
+- **Differences** can be settled one by one or all together.
+- **Team columns** shows how many companies have each column filled in, and asks before deleting.
+- **IPO rules** shows where companies land, marks what you changed, and can put back the defaults.
+- Every page now has the new design.
+
+## 11. New look for Pipeline and Listed IPOs
+- **Pipeline:** a bar shows how many companies have figures and how many fit a route. Each row shows four checks: ✓ met, ✕ not met, ? not on record, – not needed. Export gives the rows shown, with the checks.
+- A company that fits no route is checked against NSE Emerge, the route that asks for the least.
+- **Listed IPOs:** the same filters on the left as Companies. Charts for all India sit above the list: listings each year, P/E, cities, sectors and bankers. Click a bar to filter. **Hide charts** leaves only the list.
+- Mainboard is blue and SME is orange on every page.
+- Both pages remember their filters while the app is open.
+
 ## 10. Insights tab, new sidebar, top bar and footer
 - **Insights** has its own place in the menu, with the same filters on the left. Click a bar to filter. The blue button opens the matching companies.
 - The List and Charts switch is gone. **See insights** on the company list opens the charts for the filters that are on.
@@ -120,7 +136,6 @@ To install a new zip: press Ctrl+C in the server window, extract the zip over `D
 start the server again, then press Ctrl+F5 in the browser. Without the restart, new features answer "Not Found".
 
 ## Not done yet
-- New design, part 2: IPO pipeline, Listed IPOs, comparison, Admin and sign in still have the older layout.
 - Not online: it runs on one computer. Real Supabase and hosting are untested.
 - Company logo not added.
 

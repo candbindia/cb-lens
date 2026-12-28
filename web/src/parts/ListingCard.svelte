@@ -36,30 +36,21 @@
 <aside aria-label="Listing details">
   <div class="top">
     <div style="min-width:0"><h2>{r.name}</h2>
-      <div class="row mut"><span class="badge">{r.board}</span>{#if r.exchange}<span>{r.exchange}</span>{/if}<span>Listed {date(r.listed_on)}</span></div></div>
+      <div class="row mut"><span class="tag {r.board === 'SME' ? 'hot' : 'blue'}">{r.board}</span>{#if r.exchange}<span>{r.exchange}</span>{/if}<span>Listed {date(r.listed_on)}</span></div></div>
     <div class="row" style="flex:none;flex-wrap:nowrap">{#if app.cards.length > 1}<button class="btn" title="Esc" onclick={() => app.cards.pop()}>‹ Back</button>{/if}<button class="btn" onclick={close}>Close</button></div>
   </div>
   <div class="content">
-    <div class="tiles panel">
-      {#each [['size', 'IPO size', cr], ['pe', 'P/E ratio', n1]] as [k, label, show]}
-        {@const s = stats(k)}
-        <section>
-          <span class="mut">{label}</span><b class="big">{show(r[k])}</b>
-          {#if s.n >= 5 && s.mid !== null}
-            {#each [['a', 'This IPO', r[k]], ['b', 'Median', s.mid]] as [c, l, v]}
-              <div class="line"><span class="mut">{l}</span><span>{show(v)}</span><div class="track"><i class={c} style="width:{v > 0 ? v / s.top * 100 : 0}%"></i></div></div>
-            {/each}
-            {#if s.rank}<p class="mut">{num(s.rank)} of {num(s.n)} by {label === 'IPO size' ? 'size' : 'P/E'}, largest first</p>{/if}
-          {:else}<p class="mut">Too few similar listings to compare.</p>{/if}
-        </section>
-      {/each}
-    </div>
-    {#if key}<p class="mut">Medians and ranks are among {num(group.length)} {r.board} listings in {r[key]}.</p>{/if}
+    <div>{#each [['size', 'Issue size', cr], ['pe', 'P/E ratio', n1]] as [k, label, show]}
+      {@const s = stats(k)}{@const both = s.n >= 5 && s.mid !== null}
+      <div class="cmp"><div class="hd"><b>{label}</b>{#if both && s.rank}<span class="mut">{num(s.rank)} of {num(s.n)}, largest first</span>{/if}</div>
+        <span>This IPO</span><span><i class="a" style="width:{r[k] > 0 ? r[k] / s.top * 100 : 0}%"></i></span><b>{show(r[k])}</b>
+        {#if both}<span class="mut">Median</span><span><i class="b" style="width:{s.mid / s.top * 100}%"></i></span><span class="v">{show(s.mid)}</span>{:else}<p class="mut">Too few similar listings to compare.</p>{/if}</div>{/each}</div>
+    {#if key}<p class="mut">Compared with {num(group.length)} {r.board} listings in {r[key]}, from the same file.</p>{/if}
 
     <h3>About the listing</h3>
     <dl>
-      {#each [['Apollo sector', r.industry], ['Sector', r.sector], ['Sub sector', r.subsector], ['Location', r.location], ['State', r.state], ['Merchant banker', r.banker]] as [l, v]}
-        <dt>{l}</dt><dd>{v || 'n/a'}{#if l === 'Merchant banker' && banked > 0}<span class="mut">, {num(banked)} other listing{banked === 1 ? '' : 's'} in this file</span>{/if}</dd>
+      {#each [['Sector', r.industry], ['Our sector', r.sector], ['Our sub-sector', r.subsector], ['City', r.location], ['State', r.state], ['Merchant banker', r.banker]].filter(x => x[1]) as [l, v]}
+        <dt>{l}</dt><dd>{v}{#if l === 'Merchant banker' && banked > 0}<span class="mut">, {num(banked)} other listing{banked === 1 ? '' : 's'} in this file</span>{/if}</dd>
       {/each}
     </dl>
 
@@ -88,21 +79,18 @@
 </div>
 
 <style>
-  .shade{position:fixed;inset:0;height:100svh;z-index:15;--fade:oklch(25% .07 var(--h) / .55);background:linear-gradient(to left,var(--fade) var(--ease),oklch(25% .07 var(--h) / .12))}
-  aside{position:fixed;inset:0 0 auto auto;height:100svh;width:min(640px,94vw);background:var(--card);z-index:16;display:flex;flex-direction:column;box-shadow:var(--shadow)}
-  .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:18px 24px 12px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
-  h2,h3,p{margin:0}h3{margin-top:12px}
-  .content{overflow:hidden auto;padding:16px 24px 28px;display:flex;flex-direction:column;gap:8px}.content>*{flex-shrink:0;min-width:0}
-  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px 32px}
-  .big{display:block;font-size:25px;line-height:1.25}
-  .line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;margin-top:8px}
-  .track{grid-column:1/-1;height:8px;background:var(--soft)}.track i{display:block;height:100%}
-  i.a{background:var(--strong)}i.b{background:var(--mid)}
-  .tiles p{margin-top:8px}
+  .shade{position:fixed;inset:0;height:100svh;z-index:35;--fade:rgb(28 39 51 / .5);background:linear-gradient(to left,var(--fade) var(--ease),rgb(28 39 51 / .14))}
+  aside{position:fixed;inset:0 0 auto auto;height:100svh;width:min(560px,94vw);background:var(--card);z-index:36;display:flex;flex-direction:column;box-shadow:var(--shadow)}
+  .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:16px 20px 13px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.top .row{margin-top:4px}
+  h2,h3,p{margin:0}h3{margin-top:14px}
+  .content{overflow:hidden auto;padding:4px 20px 28px;display:flex;flex-direction:column;gap:8px}.content>*{flex-shrink:0;min-width:0}
+  .cmp{display:grid;grid-template-columns:78px minmax(0,1fr) auto;gap:5px 10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+  .cmp .hd,.cmp p{grid-column:1/-1;display:flex;justify-content:space-between;gap:12px}.cmp i{display:block;height:12px;min-width:2px}.cmp>b,.cmp>.v{text-align:right}
+  i.a{background:var(--hot)}i.b{background:var(--light)}
   dl{display:grid;grid-template-columns:minmax(0,140px) minmax(0,1fr);margin:0}
-  dt,dd{margin:0;padding:4px 12px 4px 0;min-width:0;overflow-wrap:anywhere}dt{color:var(--mut)}
-  .keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}
-  .keys div{display:flex;flex-direction:column;min-width:0}.keys b{font-size:19px;overflow-wrap:anywhere}
-  .near button{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;width:calc(100% + 16px);margin:0 -8px;padding:6px 8px;border-radius:4px;font-weight:550;text-align:left;white-space:normal}
-  .near button:hover{background:var(--head)}
+  dt,dd{margin:0;padding:5px 12px 5px 0;min-width:0;overflow-wrap:anywhere}dt{color:var(--mut)}
+  .keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:6px}
+  .keys div{display:flex;flex-direction:column;min-width:0}.keys b{font-size:17px;overflow-wrap:anywhere}
+  .near button{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;width:calc(100% + 16px);margin:0 -8px;padding:7px 8px;border-radius:4px;font-weight:500;text-align:left;white-space:normal}
+  .near button:hover{background:var(--soft)}
 </style>
