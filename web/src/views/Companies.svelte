@@ -1,9 +1,10 @@
 <script>
+  // two pages over one set of filters: the company list, and Insights with the charts
   import { onMount, untrack } from 'svelte'
   import { api } from '../lib/api.js'
   import { D, str, tags, custom, stage, sync } from '../lib/store.js'
   import { run, blankFilters, BLANK } from '../lib/engine.js'
-  import { app, toggle, toast, show, openProfile } from '../lib/state.svelte.js'
+  import { app, toggle, toast, go, openProfile, loadViews } from '../lib/state.svelte.js'
   import { money, num, pct } from '../lib/format.js'
   import { median } from '../lib/stats.js'
   import { STAGE, sectorColor } from '../lib/look.js'
@@ -11,22 +12,23 @@
   import Charts from './Charts.svelte'
   import Mono from '../parts/Mono.svelte'
 
-  const NAME = 250
+  const NAME = 280
   // third value: the narrowest the column may get, in px. The CIN sits under the company name.
   const BASE = [['sectors', 'Sector', 132], ['subsectors', 'Sub-sector', 140], ['district', 'District', 104], ['city', 'City', 104], ['status', 'Status', 92], ['entity_type', 'Type', 140],
-    ['inc', 'Since', 60], ['revenue', 'Revenue', 158], ['margin', 'Profit margin', 124], ['profit', 'Net profit', 108], ['ebitda', 'EBITDA', 98], ['equity', 'Equity raised', 116], ['cap', 'Paid-up capital', 126],
+    ['inc', 'Since', 60], ['revenue', 'Revenue', 104], ['margin', 'Profit margin', 124], ['profit', 'Net profit', 108], ['ebitda', 'EBITDA', 98], ['equity', 'Equity raised', 116], ['cap', 'Paid-up capital', 126],
     ['stage', 'IPO screen', 134], ['ipo', 'IPO verdict (3 years)', 170], ['screen', 'Rough screen (1 year)', 160]]
   const DEFAULT = ['sectors', 'district', 'inc', 'revenue', 'margin', 'stage']
-  const MONEY = ['cap', 'revenue', 'profit', 'ebitda', 'equity'], RIGHT = ['cap', 'profit', 'ebitda', 'equity']
+  const MONEY = ['cap', 'revenue', 'profit', 'ebitda', 'equity'], RIGHT = ['revenue', 'cap', 'profit', 'ebitda', 'equity']
   const saved = k => { try { return JSON.parse(localStorage.getItem(k)) } catch { return null } }
   const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
 
   let shown = $state(saved('cbci-cols2') || DEFAULT), hidden = $state(saved('cbci-hide') || [])
-  let pop = $state(''), panel = $state(false), views = $state([])
+  let pop = $state(''), panel = $state(false)
   let sortKey = $derived(app.sort[0]), desc = $derived(app.sort[1])
   let viewName = $state(''), viewShared = $state(false), col = $state({ label: '', type: 'text', options: '' }), editing = $state(null), draft = $state('')
   let top = $state(app.listTop), height = $state(600), room = $state(1000), box = $state()
-  const loadViews = () => api('/views').then(v => views = v).catch(e => toast(e.message))
+  let charts = $derived(app.view === 'insights')
+  $effect(() => { app.view; pop = ''; panel = false })
   onMount(loadViews)
   // the table comes back where it was left, after a company page or the charts
   $effect(() => { if (box) box.scrollTop = untrack(() => app.listTop) })
@@ -39,14 +41,15 @@
     return r
   })
   let overview = $derived.by(() => {
-    let active = 0, good = 0, known = 0
-    const revenue = []
+    let active = 0, good = 0, known = 0, recent = 0
+    const revenue = [], now = new Date(), since = (now.getFullYear() - 1) * 10000 + (now.getMonth() + 1) * 100 + now.getDate()
     for (const i of result.rows) {
       if (str('status', i) === 'Active') active++
+      if (D.inc[i] >= since) recent++
       if (D.revenue[i] > 0) revenue.push(D.revenue[i])
       const p = D.profit[i]; if (p !== null && p !== 0) { known++; if (p > 0) good++ }
     }
-    return { active, median: median(revenue), withRevenue: revenue.length, good, known }
+    return { active, recent, median: median(revenue), withRevenue: revenue.length, good, known }
   })
   const plain = f => JSON.stringify({ ...blankFilters(), ...f, sel: Object.fromEntries(Object.entries(f.sel || {}).filter(x => x[1].length).sort()) })
   let current = $derived(plain($state.snapshot(app.filters)))
@@ -173,21 +176,28 @@
 
 <svelte:window onkeydown={e => { if (e.key === 'Escape' && !e.defaultPrevented) { if (pop) { pop = ''; e.preventDefault() } else if (panel) { panel = false; e.preventDefault() } } }} />
 
+{#snippet nothing()}
+  <div class="empty"><b>No companies match</b>
+            {#if hint}<p>The {hint.label} filter removes the most. Without it, {num(hint.n)} {hint.n === 1 ? 'company matches' : 'companies match'}.</p><div class="row"><button class="btn primary" onclick={() => { const f = $state.snapshot(app.filters); hint.off(f); app.filters = f }}>Remove the {hint.label} filter</button><button class="btn" onclick={() => app.filters = blankFilters()}>Clear all</button></div>
+            {:else}<p>Taking off any one filter still leaves nothing.</p><button class="btn primary" onclick={() => app.filters = blankFilters()}>Clear all</button>{/if}</div>
+{/snippet}
+
 <div class="layout" class:open={panel}>
   <Filters facets={result.facets} total={result.total} {on} open={panel} onclose={() => panel = false} />
 
   <section class="main">
     <div class="tools">
-      <h1 class="count" data-ms={Math.round(result.ms)}><b>{num(result.total)}</b> {result.total === 1 ? 'company' : 'companies'}</h1>
-      <div class="seg" role="group" aria-label="Show as">{#each [['list', 'List'], ['charts', 'Charts']] as [k, l]}<button aria-pressed={app.mode === k} onclick={() => { pop = ''; show(k) }}>{l}</button>{/each}</div>
+      {#if charts}<h1>Insights</h1><span class="mut hintline">Set filters on the left, or click any bar</span>
+      {:else}<h1 class="count" data-ms={Math.round(result.ms)}><b>{num(result.total)}</b> {result.total === 1 ? 'company' : 'companies'}</h1><button class="link see" onclick={() => go('insights')}>See insights</button>{/if}
       <span class="grow"></span>
       <button class="btn filt" onclick={() => { pop = ''; panel = true }}>{on ? `Filters, ${on} on` : 'Filters'}</button>
       <button class="btn" aria-expanded={pop === 'views'} onclick={() => ask('views')}>Saved views</button>
-      {#if app.mode === 'list'}<button class="btn" aria-expanded={pop === 'cols'} onclick={() => ask('cols')}>Columns</button>{/if}
-      <button class="btn" aria-expanded={pop === 'export'} disabled={!app.me.can_export || !result.total} title={app.me.can_export ? '' : 'Ask your Admin to turn on export for you'} onclick={() => ask('export')}>Export</button>
+      {#if !charts}<button class="btn" aria-expanded={pop === 'cols'} onclick={() => ask('cols')}>Columns</button>{/if}
+      {#if charts}<button class="btn primary" disabled={!result.total} onclick={() => go('companies')}>See {on ? 'these' : 'all'} {num(result.total)} {result.total === 1 ? 'company' : 'companies'}</button>
+      {:else}<button class="btn" aria-expanded={pop === 'export'} disabled={!app.me.can_export || !result.total} title={app.me.can_export ? '' : 'Ask your Admin to turn on export for you'} onclick={() => ask('export')}>Export</button>{/if}
       {#if pop === 'views'}
         <div class="pop fade-in"><h3>Saved views</h3>
-          <div class="views">{#each views as v (v.id)}<div class="view"><button class:on={same(v.state)} onclick={() => use(v.state)}><span>{v.name}</span>{#if v.shared}<span class="mut">Shared</span>{/if}</button>
+          <div class="views">{#each app.views as v (v.id)}<div class="view"><button class:on={same(v.state)} onclick={() => use(v.state)}><span>{v.name}</span>{#if v.shared}<span class="mut">Shared</span>{/if}</button>
             {#if v.owner === app.me.email || app.me.role === 'admin'}<button class="x" aria-label="Delete {v.name}" onclick={() => removeView(v)}>×</button>{/if}</div>
             {:else}<p class="mut">Nothing saved yet.</p>{/each}</div>
           <form onsubmit={saveView}><label class="f">Save the filters that are on now<input placeholder="Name this view" bind:value={viewName} required maxlength="60"></label>
@@ -213,24 +223,27 @@
       {/if}
     </div>
 
-    <div class="quick">
+    {#if !charts}<div class="quick">
       {#each QUICK as [n, s]}<button class:on={quick === n} aria-pressed={quick === n} onclick={() => setQuick(n, s)}>{n}</button>{/each}
       <button class:on={quick === 'Loss-making'} aria-pressed={quick === 'Loss-making'} onclick={() => setQuick('Loss-making', [])}>Loss-making</button>
       {#if result.total}<p class="mut"><span><b>{pct(overview.active / result.total)}</b> active</span><span><b>{money(overview.median)}</b> median revenue of {num(overview.withRevenue)}</span><span><b>{overview.known ? pct(overview.good / overview.known) : 'n/a'}</b> of {num(overview.known)} made a profit</span></p>{/if}
-    </div>
+    </div>{/if}
     {#if on}<div class="chips">
       {#each chips as c (c.k + c.x)}<button class="chip" aria-label="Remove filter {c.x}" onclick={() => toggle(c.k, c.x)}>{c.x === BLANK ? (facet[c.k]?.label || '') + ' blank' : c.x} ×</button>{/each}
       {#each limits as l (l.text)}<button class="chip" aria-label="Remove filter {l.text}" onclick={l.clear}>{l.text} ×</button>{/each}
       <button class="link" onclick={() => app.filters = blankFilters()}>Clear all</button></div>{/if}
 
-    {#if app.mode === 'charts' && result.total}<div class="chartbox"><Charts rows={result.rows} /></div>
+    {#if charts}
+      <div class="chartbox">{#if result.total}
+        <div class="stats box">{#each [[num(result.total), result.total === 1 ? 'company' : 'companies'], [pct(overview.active / result.total), 'active'], [num(overview.recent), 'new in the last 12 months'], [money(overview.median), `median revenue of ${num(overview.withRevenue)}`], [overview.known ? pct(overview.good / overview.known) : 'n/a', `of ${num(overview.known)} made a profit`]] as [v, l]}<div><b>{v}</b><span class="mut">{l}</span></div>{/each}</div>
+        <Charts rows={result.rows} />{:else}<div class="box">{@render nothing()}</div>{/if}</div>
     {:else}
       <div class="table box">
         {#if wanted.length > columns.length && !phone}<p class="wider mut">{wanted.length - columns.length} more {wanted.length - columns.length === 1 ? 'column needs' : 'columns need'} a wider window</p>{/if}
         <div class="scroll" bind:this={box} bind:clientHeight={height} bind:clientWidth={room} onscroll={() => { top = box.scrollTop; app.listTop = top }}>
           {#if !phone}<div class="tr th" style="grid-template-columns:{grid}">
             <div class="both"><button class:sorted={sortKey === 'name'} onclick={() => sort('name')}>Company{sortKey === 'name' ? (desc ? ' ↓' : ' ↑') : ''}</button><button class:sorted={sortKey === 'cin'} onclick={() => sort('cin')}>CIN{sortKey === 'cin' ? (desc ? ' ↓' : ' ↑') : ''}</button></div>
-            {#each columns as c (c[0])}<button class:sorted={sortKey === c[0]} class:r={RIGHT.includes(c[0])} title={c[0] === 'revenue' ? 'Revenue. The bar shows where it ranks among all companies with revenue.' : c[0] === 'margin' ? 'Net profit as a share of revenue. Bars stop at 30% either way.' : c[0] === 'stage' ? 'The three-year verdict where there is one, else a rough screen on one year (“-scale”)' : c[1]} onclick={() => sort(c[0])}>{c[1]}{sortKey === c[0] ? (desc ? ' ↓' : ' ↑') : ''}</button>{/each}
+            {#each columns as c (c[0])}<button class:sorted={sortKey === c[0]} class:r={RIGHT.includes(c[0])} title={c[0] === 'margin' ? 'Net profit as a share of revenue. Bars stop at 30% either way.' : c[0] === 'stage' ? 'The three-year verdict where there is one, else a rough screen on one year (“-scale”)' : c[1]} onclick={() => sort(c[0])}>{c[1]}{sortKey === c[0] ? (desc ? ' ↓' : ' ↑') : ''}</button>{/each}
           </div>{/if}
           <div class="body" style="height:{result.total * H}px">
             {#each visible as i, n (i)}
@@ -252,8 +265,6 @@
                     {:else}
                       <button class="editable" title="Click to edit" onclick={() => startEdit(i, c[3])}>{(app.rev, cell(c[0], i)) || '+'}</button>
                     {/if}
-                  {:else if c[0] === 'revenue'}
-                    <div class="rev" class:none={D.revenue[i] === null} title={D.revenue[i] > 0 ? `${money(D.revenue[i])}. Larger than ${pct(D.rank[i])} of companies with revenue` : ''}><span>{(app.rev, cell('revenue', i))}</span><i style="width:{D.rank[i] * 100}%"></i></div>
                   {:else if c[0] === 'margin'}
                     {@const g = (app.rev, D.margin[i])}
                     <div class="mar" class:none={g === null} class:loss={g < 0} title={g === null ? '' : pct(g)}><span>{g === null ? 'n/a' : Math.abs(g) > 9.99 ? (g < 0 ? '< −999%' : '> 999%') : pct(g)}</span>{#if g !== null}<i><u style="left:{50 + Math.max(-.3, Math.min(0, g)) / .6 * 100}%;width:{Math.min(.3, Math.abs(g)) / .6 * 100}%"></u></i>{/if}</div>
@@ -264,9 +275,7 @@
               </div>
             {/each}
           </div>
-          {#if !result.total}<div class="empty"><b>No companies match</b>
-            {#if hint}<p>The {hint.label} filter removes the most. Without it, {num(hint.n)} {hint.n === 1 ? 'company matches' : 'companies match'}.</p><div class="row"><button class="btn primary" onclick={() => { const f = $state.snapshot(app.filters); hint.off(f); app.filters = f }}>Remove the {hint.label} filter</button><button class="btn" onclick={() => app.filters = blankFilters()}>Clear all</button></div>
-            {:else}<p>Taking off any one filter still leaves nothing.</p><button class="btn primary" onclick={() => app.filters = blankFilters()}>Clear all</button>{/if}</div>{/if}
+          {#if !result.total}{@render nothing()}{/if}
         </div>
       </div>
     {/if}
@@ -283,7 +292,9 @@
   .quick p{display:flex;flex-wrap:wrap;gap:0 20px;margin:0 0 0 auto}.quick b{color:var(--ink)}
   .chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.chip{background:#D9E6F8;color:#134A9C;border-radius:4px;padding:4px 9px;font-weight:500;max-width:100%;overflow:hidden;text-overflow:ellipsis}.chip:hover{background:#C7DAF4}
   .table{flex:1;display:flex;flex-direction:column;padding:0;min-height:0}.wider{margin:0;padding:6px 12px;border-bottom:1px solid var(--line);font-size:13px}
-  .chartbox{flex:1;min-height:0;overflow:hidden auto;margin:0 calc(-1 * var(--page)) -14px;padding:0 var(--page) 30px}
+  .hintline{margin-left:6px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px 18px;margin-bottom:14px}.stats b{display:block;font-size:23px;line-height:1.25}
+  .chartbox{container-type:inline-size;flex:1;min-height:0;overflow:hidden auto;margin:0 calc(-1 * var(--page)) -14px;padding:0 var(--page) 30px}
   .btn[aria-expanded=true]{border-color:var(--acc);color:var(--acc)}
   .pop{position:absolute;right:0;top:calc(100% + 6px);z-index:12;background:var(--card);border-radius:6px;box-shadow:var(--shadow);padding:16px 18px;width:min(360px,100%);display:grid;gap:12px}
   .pop h3,.pop p{margin:0}.pop p{overflow-wrap:anywhere}h4{margin:14px 0 4px;font-size:14px}.f{display:grid;gap:4px;font-weight:500}.t{display:flex;gap:9px;align-items:center;padding:4px 0}
@@ -300,12 +311,11 @@
   .body{position:relative}.body .tr{position:absolute;left:0;right:0}.body .tr:hover{background:#F5F9FF}
   .name{display:flex;gap:10px;align-items:center;height:100%}.nm{display:block;min-width:0;line-height:1.25}.nm>*{display:block;overflow:hidden;text-overflow:ellipsis}.nm>span{color:var(--acc);font-weight:600;font-stretch:90%}.name:hover .nm>span{text-decoration:underline;text-underline-offset:2px}.name code{font-size:13px;color:var(--mut)}
   .r{text-align:right!important}.none{color:#5B6876}
-  .rev{display:grid;grid-template-columns:86px minmax(0,1fr);gap:8px;align-items:center}.rev span,.mar span{text-align:right}.rev i{height:9px;background:var(--light)}
   .mar{display:grid;grid-template-columns:58px minmax(0,1fr);gap:8px;align-items:center}.mar i{position:relative;height:15px;background:linear-gradient(#8895A3,#8895A3) center/1px 100% no-repeat}.mar u{position:absolute;top:3px;height:9px;background:var(--good)}.mar.loss{color:var(--bad-ink)}.mar.loss u{background:var(--bad)}
   .sect i{display:inline-block;width:9px;height:9px;margin-right:7px}
   .editable{height:100%;color:inherit;cursor:text}.editable:hover{background:var(--soft)}
   .ph{display:grid;justify-items:end;gap:3px;padding-right:12px!important}
   .empty{padding:34px 20px;max-width:34em}.empty b{font-size:17px}.empty p{margin:5px 0 13px}
   @media (max-width:800px){.layout.open .main{display:none}.filt{display:block}.main{padding:10px 0 0;gap:8px}.tools,.quick,.chips{padding:0 var(--page)}.pop{left:var(--page);right:var(--page);width:auto!important}.table{border-width:1px 0 0;border-radius:0}.chartbox{margin:0}}
-  @media (max-width:560px){.quick p{display:none}.quick button{padding:5px 8px}.tools .grow{display:none}.count{width:100%;margin:0}}
+  @media (max-width:560px){.quick p,.see,.hintline{display:none}.quick button{padding:5px 8px}.tools .grow{display:none}.count{width:100%;margin:0}}
 </style>

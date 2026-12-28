@@ -61,7 +61,10 @@ def login(body: dict = Body(...)):
 def me(u=Depends(auth.user)):
     with tx() as c:
         return {**u, "thresholds": data.thresholds(c),
-                "conflicts": c.execute("select count(*) n from cbci.conflict").fetchone()["n"]}
+                "conflicts": c.execute("select count(*) n from cbci.conflict").fetchone()["n"],
+                "pipeline": c.execute("select count(*) n from cbci.codissia").fetchone()["n"],
+                "listed": c.execute("select count(*) n from cbci.ipo_listing").fetchone()["n"],
+                "uploaded": c.execute("select max(at) at from cbci.upload where undone_at is null").fetchone()["at"]}
 
 
 @app.get("/api/snapshot")

@@ -2,6 +2,14 @@
 
 Newest changes are at the top. "Admin" means only people with the Admin role see it.
 
+## 10. Insights tab, new sidebar, top bar and footer
+- **Insights** has its own place in the menu, with the same filters on the left. Click a bar to filter. The blue button opens the matching companies.
+- The List and Charts switch is gone. **See insights** on the company list opens the charts for the filters that are on.
+- The sidebar opens wide or closes to icons, and remembers your choice. Pipeline, Listed IPOs and your saved views sit in it.
+- Top bar: search, changes to review (Admins), and a menu with People and roles, IPO rules and Sign out.
+- Footer: whether the app is up to date or offline, and the date of the last file upload made in the app.
+- The blue rank bars beside revenue are gone, so company names get more room. A tiny loss shows as −0.008%, not −0%.
+
 ## 9. Safer uploads
 | Change | How to use it |
 |---|---|
@@ -49,7 +57,7 @@ Replaces the earlier "new look" (6). Some "how to use it" notes further down des
 ## 5. Listed IPO cards and company comparison
 | Change | How to use it |
 |---|---|
-| IPO detail card | IPO → Listed IPOs → click a row. Shows issue size and P/E against similar listings, merchant banker and similar-sized listings |
+| IPO detail card | Listed IPOs → click a row. Shows issue size and P/E against similar listings, merchant banker and similar-sized listings |
 | Company record on the card | Appears when the listing is linked to a company. **Open full profile** or **Compare** |
 | Whole sector is the default | Open a company → **Compare with sector** |
 | Company vs company | On the compare page → **One company** → type a name or CIN, or pick a close peer |
@@ -74,7 +82,7 @@ Replaces the earlier "new look" (6). Some "how to use it" notes further down des
 ## 2. Listed IPOs
 | Change | How to use it |
 |---|---|
-| SME and Mainboard listings, all India | IPO → Listed IPOs → All, SME or Mainboard |
+| SME and Mainboard listings, all India | Listed IPOs → All, SME or Mainboard |
 | Filters | Left panel: year, sector, location, banker, exchange, IPO size and P/E ranges, and more |
 | Sorting | Click a column heading |
 
@@ -97,8 +105,8 @@ Replaces the earlier "new look" (6). Some "how to use it" notes further down des
 | Company profile | Click a company name. Edit details there; History tab can undo an edit |
 | Team columns | Companies → **Columns** → Add a team column |
 | Export | Companies → **Export to Excel** (needs export permission) |
-| IPO pipeline | IPO → Pipeline. CODISSIA companies screened with your rules |
-| People and IPO thresholds (Admin) | Admin |
+| IPO pipeline | Pipeline in the menu. CODISSIA companies screened with your rules |
+| People and IPO thresholds (Admin) | Admin, or the menu under your name |
 
 ## Running it (Windows PowerShell)
 From `D:\CB\cb-lens\backend`, with `$env:DATABASE_URL` set as in your setup:

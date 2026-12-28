@@ -76,7 +76,7 @@ If the counts look right, run the same line without `--check`. Each file is opti
 - Master: matched on CIN. Fields your team edited are kept; differences appear under Admin.
 - Funding: replaces the earlier funding data. Companies that have a CIN but are not in the master are added, marked "Funding file".
   Equity raised on a company comes from the file's "Total equity funding" column.
-- IPO: replaces the earlier listing table (SME and Mainboard, all India). Shown under IPO → Listed IPOs. No screen shows funding rounds or investors yet.
+- IPO: replaces the earlier listing table (SME and Mainboard, all India). Shown under Listed IPOs. No screen shows funding rounds or investors yet.
 
 ## Things to know
 - **Export off does not mean data cannot be copied.** Anyone who can sign in receives the company list,
@@ -94,5 +94,5 @@ logins, so do not run them against real data.
 
 ## Listed IPOs and comparisons
 
-- **IPO → Listed IPOs:** click a row for that listing's card: issue size and P/E against its sector, merchant banker, similar-sized listings, and the company's financials where it is in the database.
+- **Listed IPOs:** click a row for that listing's card: issue size and P/E against its sector, merchant banker, similar-sized listings, and the company's financials where it is in the database.
 - **Compare with the sector in detail** and **Compare with a company** (company page): the whole sector by default, or its sub-sector. **One company** puts two companies side by side. Esc goes back one step.

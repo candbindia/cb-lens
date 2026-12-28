@@ -19,7 +19,7 @@ def sign_in(browser, who, pw):
 
 def count(page):
     page.wait_for_timeout(250)
-    return int(page.inner_text(".count b").replace(",", ""))
+    return int(page.locator(".count b, .stats b").first.inner_text().replace(",", ""))
 
 with sync_playwright() as p:
     b = p.chromium.launch()
@@ -68,7 +68,7 @@ with sync_playwright() as p:
     a.click(".acts button:has-text('Save 1 change')"); a.wait_for_selector("#p-contacts")
     m.locator(".acts .btn.primary").click(); m.wait_for_selector(".note")
     check("second saver is warned and keeps their typing", "City is now Admin City" in m.inner_text(".note") and m.get_by_label("City", exact=True).input_value() == "Member City", m.inner_text(".note"))
-    m.click("nav button:has-text('IPO')"); m.wait_for_timeout(300); check("leaving with unsaved changes asks first", m.locator(".note").count() == 1)
+    m.click("nav button:has-text('Pipeline')"); m.wait_for_timeout(300); check("leaving with unsaved changes asks first", m.locator(".note").count() == 1)
     m.click(".acts button:has-text('Cancel')"); m.wait_for_selector("#p-contacts"); check("first edit kept", "Admin City" in m.inner_text("#p-contacts"))
     a.wait_for_timeout(500); check("history recorded", "Admin City" in a.inner_text("#p-history"))
     a.locator("#p-history tbody tr").first.locator("button:has-text('Undo')").click(); a.wait_for_timeout(1200)
@@ -87,16 +87,23 @@ with sync_playwright() as p:
     a.click(".chips button:has-text('Clear all')")
     # charts follow the same filters, and a click on a mark sets one
     a.locator(".scroll").evaluate("e => e.scrollTop = 4600"); a.wait_for_timeout(200)
-    a.click(".tools .seg button:has-text('Charts')"); a.wait_for_selector(".plot"); a.screenshot(path="/tmp/s/charts.png")
+    a.click("nav button:has-text('Insights')"); a.wait_for_selector(".plot"); a.screenshot(path="/tmp/s/charts.png")
     check("filters stay beside the charts", a.get_by_role("checkbox", name="Coimbatore").first.is_visible())
-    a.click(".tools .seg button:has-text('List')"); a.wait_for_timeout(300); check("list comes back where it was", a.locator(".scroll").evaluate("e => e.scrollTop") == 4600)
-    a.click(".tools .seg button:has-text('Charts')"); a.wait_for_selector(".plot")
+    a.click(".tools .btn.primary"); a.wait_for_timeout(300); check("list comes back where it was", a.locator(".scroll").evaluate("e => e.scrollTop") == 4600)
+    a.click("nav button:has-text('Insights')"); a.wait_for_selector(".plot")
     a.locator(".box", has_text="Top districts").locator("button.line").first.click(); check("chart click filters", 24000 < count(a) < 25000 and a.get_by_role("checkbox", name="Coimbatore").first.is_checked())
     a.locator(".plot button[aria-label^='2021']").click(); n21 = count(a); check("year click filters", 0 < n21 < 24000 and "2021" in a.inner_text(".chips"), n21)
     a.go_back(); a.wait_for_selector(".body .tr"); check("browser Back returns to the list", True); check("list and charts share filters", count(a) == n21)
     a.click(".chips button:has-text('Clear all')")
+    # the sidebar remembers how it was left, and the footer tells when the app can't be reached
+    a.click(".fold"); was = a.locator("nav.wide").count(); a.reload(); a.wait_for_selector(".count"); check("sidebar choice is remembered", a.locator("nav.wide").count() == was, was); a.click(".fold")
+    check("footer says up to date", "Up to date" in a.inner_text("footer")); a.context.set_offline(True)
+    a.wait_for_selector("footer.slow", timeout=15000); a.wait_for_selector("footer.off", timeout=25000); a.screenshot(path="/tmp/s/offline.png")
+    a.context.set_offline(False); a.wait_for_selector("footer.live", timeout=15000); check("footer recovers after a lost connection", True)
+    check("member sees no review link or Admin items", m.locator(".review").count() == 0 and m.locator("nav .admin").count() == 0)
+    a.click(".me button"); a.click("button:has-text('IPO rules')"); a.wait_for_selector("#a-rules"); a.wait_for_timeout(500); check("user menu opens the right part of Admin", a.locator("#a-rules").evaluate("e => e.getBoundingClientRect().top") < 700)
     # IPO
-    a.click("nav button:has-text('IPO')"); a.wait_for_selector("tbody tr button")
+    a.click("nav button:has-text('Pipeline')"); a.wait_for_selector("tbody tr button")
     tiles = a.inner_text(".tiles").replace("\n", " ")
     check("IPO tallies match workbook, plus the one added", all(x in tiles for x in ["39 Mainboard", "79 BSE SME", "17 NSE Emerge", "10 Not Eligible"]), tiles)
     a.fill("input[placeholder='Find a company']", "Janatics"); a.wait_for_timeout(300)

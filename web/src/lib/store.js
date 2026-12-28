@@ -25,14 +25,9 @@ function index() {
   rowOf = new Map(D.id.map((id, i) => [id, i]))
   derive()
 }
-// figures worked out from the list: profit margin, and where each company's revenue ranks among all that have one (0 to 1)
+// worked out from the list: net profit as a share of revenue
 function derive() {
   D.margin = D.revenue.map((r, i) => r > 0 && D.profit[i] !== null ? D.profit[i] / r : null)
-  D.rank = new Float32Array(D.n)
-  const some = []
-  for (let i = 0; i < D.n; i++) if (D.revenue[i] > 0) some.push(i)
-  some.sort((a, b) => D.revenue[a] - D.revenue[b])
-  some.forEach((i, k) => D.rank[i] = (k + 1) / some.length)
 }
 
 export async function load() {

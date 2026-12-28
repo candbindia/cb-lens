@@ -1,9 +1,10 @@
 import { blankFilters } from './engine.js'
-export const app = $state({ me: null, rev: 0, view: 'companies', mode: 'list', filters: blankFilters(), sort: ['revenue', true], listTop: 0,
-  company: null, ipoTab: 'pipeline', compare: null, versus: null, compareMode: 'sector', cards: [], dirty: false, toast: '' })
+import { api } from './api.js'
+export const app = $state({ me: null, rev: 0, view: 'companies', filters: blankFilters(), sort: ['revenue', true], listTop: 0,
+  company: null, ipoTab: 'pipeline', compare: null, versus: null, compareMode: 'sector', cards: [], dirty: false, toast: '', views: [], part: '' })
 
 // Every move to another page is a step in the browser's history, so Back, Esc and the page's own Back all do the same thing.
-const KEYS = ['view', 'mode', 'company', 'ipoTab', 'compare', 'versus', 'compareMode', 'cards']
+const KEYS = ['view', 'company', 'ipoTab', 'compare', 'versus', 'compareMode', 'cards']
 const snap = () => Object.fromEntries(KEYS.map(k => [k, $state.snapshot(app[k])]))
 let trail = [], at = 0, skip = false
 const stay = () => app.dirty && !confirm('Leave without saving your changes?')
@@ -34,10 +35,19 @@ export function go(view, filters) {
   if (filters) { app.filters = { ...blankFilters(), ...filters }; app.listTop = 0 }
 }
 export const openProfile = p => visit({ view: 'company', company: p })
-// the company list and its charts are two looks at the same filters
-export const show = mode => mode !== app.mode && visit({ mode })
+// Admin is one long page; part is the section to land on
+export function openAdmin(part) {
+  if (app.view === 'admin') document.getElementById('a-' + part)?.scrollIntoView()
+  else { app.part = part; go('admin') }
+}
+export const openIpo = tab => visit({ view: 'ipo', ipoTab: tab, cards: [] })
 export const openCompare = (id, mode = 'sector') => visit({ view: 'compare', compare: id, versus: null, compareMode: mode })
 export const leaveCompare = back
+
+// saved views are listed in the sidebar, on both list pages and under More, so they are kept in one place
+export const loadViews = () => api('/views').then(v => app.views = v).catch(e => toast(e.message))
+// the counts in the sidebar and the upload date in the footer, after an upload
+export const refreshMe = () => api('/me').then(m => Object.assign(app.me, m)).catch(() => {})
 
 let timer
 export function toast(m) { app.toast = m; clearTimeout(timer); timer = setTimeout(() => app.toast = '', 6000) }

@@ -6,7 +6,12 @@ export function money(v) {   // rupees
   return s + (a >= 1e7 ? '₹' + n(a / 1e7, a >= 1e10 ? 0 : 1) + ' Cr' : a >= 1e5 ? '₹' + n(a / 1e5, 1) + ' L' : '₹' + n(a, 0))
 }
 export const short = v => v >= 1e5 ? '₹' + n(v / 1e5, 1) + ' lakh Cr' : '₹' + n(v, 0) + ' Cr'   // crores
-export const pct = v => v === null || v === undefined ? 'n/a' : n(v * 100, 1).replace('-', '−') + '%'
+export const pct = v => {
+  if (v === null || v === undefined) return 'n/a'
+  const p = v * 100, a = Math.abs(p)
+  // a tiny loss must not read as zero
+  return (a > 0 && a < .1 ? p.toLocaleString('en-IN', { maximumSignificantDigits: 1 }) : n(p, 1)).replace('-', '−') + '%'
+}
 export const date = v => {
   if (!v) return 'n/a'
   const d = typeof v === 'number' ? new Date(Math.floor(v / 10000), Math.floor(v / 100) % 100 - 1, v % 100) : new Date(v)

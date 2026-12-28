@@ -1,5 +1,5 @@
 <script>
-  // On the company list, typing filters the list. Everywhere else it suggests companies to open.
+  // On the company list and Insights, typing filters them. Everywhere else it suggests companies to open.
   import { D, lower } from '../lib/store.js'
   import { app, go, openProfile } from '../lib/state.svelte.js'
   import { num } from '../lib/format.js'
@@ -7,7 +7,7 @@
 
   let box = $state(), text = $state(''), open = $state(false), at = $state(0)
   export function focus() { box?.focus(); box?.select() }
-  let live = $derived(app.view === 'companies')
+  let live = $derived(app.view === 'companies' || app.view === 'insights')
   let found = $derived.by(() => {
     app.rev
     const t = text.trim().toLowerCase()
@@ -36,7 +36,7 @@
 <div class="search" onfocusout={e => { if (!e.currentTarget.contains(e.relatedTarget)) open = false }}>
   <label><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M16.5 16.5L21 21"></path></svg>
     <input bind:this={box} type="search" aria-label="Search company name or CIN" placeholder="Search {num(D.n)} companies by name or CIN" title="Ctrl + K"
-      bind:value={() => live ? app.filters.q : text, v => { if (live) app.filters.q = v; else { text = v; open = true; at = 0 } }} onfocus={() => open = true} onkeydown={key}></label>
+      bind:value={() => live ? app.filters.q : text, v => { if (live) app.filters.q = v; else { text = v; open = true; at = 0 } }} onfocus={() => open = true} onkeydown={key}><kbd>Ctrl K</kbd></label>
   {#if open && !live && text.trim().length > 1}
     <div class="list fade-in">
       {#each found.rows as r, i (r.id)}
@@ -52,6 +52,7 @@
   label{display:flex;align-items:center;gap:9px;border:1px solid #A9B5C1;border-radius:4px;padding:0 11px;height:38px;color:var(--mut)}
   label:focus-within{outline:2px solid var(--acc);outline-offset:1px}
   input{flex:1;border:0;padding:0;outline:0;color:var(--ink);height:100%}
+  kbd{font:inherit;font-size:13px;border:1px solid #CBD4DD;border-radius:3px;padding:0 6px;background:var(--panel);white-space:nowrap}label:focus-within kbd{display:none}@media (max-width:1200px){kbd{display:none}}
   .list{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;background:var(--card);border-radius:6px;box-shadow:var(--shadow);padding:6px}
   .list button{display:flex;gap:10px;align-items:center;width:100%;padding:7px 8px;border-radius:4px;text-align:left}
   .list button:hover,.list .at{background:var(--soft)}

@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import { api, signedIn, signOut } from './lib/api.js'
   import { load, sync, forget } from './lib/store.js'
-  import { app, go, back, resetTrail, toast } from './lib/state.svelte.js'
+  import { app, go, back, resetTrail, toast, openIpo, openAdmin } from './lib/state.svelte.js'
   import Login from './views/Login.svelte'
   import Companies from './views/Companies.svelte'
   import Company from './views/Company.svelte'
@@ -13,28 +13,35 @@
   import More from './views/More.svelte'
   import Search from './parts/Search.svelte'
   import Skeleton from './parts/Skeleton.svelte'
+  import Status from './parts/Status.svelte'
+  import { D } from './lib/store.js'
+  import { num } from './lib/format.js'
 
-  let ready = $state(false), authed = $state(signedIn()), error = $state(''), menu = $state(false), search = $state()
+  let ready = $state(false), authed = $state(signedIn()), error = $state(''), menu = $state(false), search = $state(), link = $state('live'), room = $state(innerWidth)
+  // wide or icons only: the person's choice is remembered, and a big screen starts wide
+  let choice = $state((() => { try { return localStorage.getItem('cbci-side') } catch { return null } })())
+  let wide = $derived(room > 1100 && (choice ? choice === 'wide' : room >= 1600))
+  function flip() { choice = wide ? 'thin' : 'wide'; try { localStorage.setItem('cbci-side', choice) } catch {} }
 
   async function start() {
     error = ''
     try {
       app.me = await api('/me')
       await load()
-      app.rev++; ready = true; authed = true
+      app.rev++; ready = true; authed = true; link = 'live'
     } catch (e) {
       if (e.status === 401 || e.status === 403) { if (e.status === 403) toast(e.message); signOut(); await forget(); authed = false }
       else error = e.message
     }
   }
-  async function leave() { menu = false; app.dirty = false; signOut(); await forget(); ready = false; authed = false; app.me = null; app.view = 'companies'; app.mode = 'list'; resetTrail() }
+  async function leave() { menu = false; app.dirty = false; signOut(); await forget(); ready = false; authed = false; app.me = null; app.view = 'companies'; app.views = []; resetTrail() }
 
-  let busy = false
+  let busy = false, missed = 0
   async function poll() {
     if (!ready || busy || document.hidden) return
     busy = true
-    try { if (await sync()) app.rev++ }
-    catch (e) { if (e.status === 401 || e.status === 403) { toast(e.message); leave() } }
+    try { if (await sync()) app.rev++; missed = 0; link = 'live' }
+    catch (e) { if (e.status === 401 || e.status === 403) { toast(e.message); leave() } else link = ++missed > 2 ? 'off' : 'slow' }
     busy = false
   }
   onMount(() => {
@@ -55,11 +62,20 @@
   })
   const ICON = { companies: 'M4 21V5l9-2v18M13 9h7v12M2 21h20M7 8h3M7 12h3M7 16h3M16 13h1M16 17h1',
     ipo: 'M3 17l6-6 4 4 8-9M15 6h6v6', admin: 'M4 7h10M18 7h2M4 17h2M10 17h10M18 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0M10 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0', more: 'M4 7h16M4 12h16M4 17h16' }
-  const nav = [['companies', 'Companies'], ['ipo', 'IPO'], ['admin', 'Admin'], ['more', 'More']]
-  // a company or sector page belongs to the menu it is found under
-  let on = $derived({ company: 'companies', compare: 'companies' }[app.view] || app.view)
+  Object.assign(ICON, { insights: 'M3 21h18M6 21v-8M11 21V5M16 21v-11M21 21V8', pipeline: 'M3 5h18l-7 8v6l-4 2v-8z', listed: ICON.ipo, view: 'M6 3h12v18l-6-5-6 5z', thin: 'M4 4h16v16H4zM10 4v16M17 9l-3 3 3 3', wide: 'M4 4h16v16H4zM10 4v16M14 9l3 3-3 3' })
+  // a company page belongs to the list it is found in
+  let on = $derived(app.view === 'ipo' ? app.ipoTab : { company: 'companies', compare: 'companies' }[app.view] || app.view)
+  const to = part => { menu = false; openAdmin(part) }
   let old = $derived(['ipo', 'compare', 'admin'].includes(app.view))
 </script>
+
+{#snippet icon(id)}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={ICON[id]}></path></svg>{/snippet}
+{#snippet fold()}<button class="fold" aria-label={wide ? 'Close sidebar' : 'Open sidebar'} title={wide ? 'Close sidebar' : 'Open sidebar'} onclick={flip}>{@render icon(wide ? 'thin' : 'wide')}</button>{/snippet}
+{#snippet item(id, label, count, open)}
+  <button class={id} class:on={on === id} aria-current={on === id ? 'page' : undefined} onclick={open}>{@render icon(id)}<span>{label}</span>
+    {#if wide && count}<small>{count}</small>{/if}{#if id === 'admin' && app.me.conflicts}<em title="Differences to review">{app.me.conflicts}</em>{/if}</button>
+{/snippet}
+<svelte:window bind:innerWidth={room} />
 
 {#if !authed}
   <Login onsignin={start} />
@@ -68,34 +84,43 @@
   {:else}<div style="padding:18px"><Skeleton tiles={4} rows={12} /></div>{/if}
 {:else}
   <div class="shell">
-    <nav aria-label="Main">
-      <b class="logo">C&amp;B</b>
-      {#each nav as [id, label] (id)}
-        {#if id !== 'admin' || app.me.role === 'admin'}
-          <button class="{id}" class:on={on === id} aria-current={on === id ? 'page' : undefined} onclick={() => go(id)}>
-            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d={ICON[id]}></path></svg>{label}
-            {#if id === 'admin' && app.me.conflicts}<em title="Differences to review">{app.me.conflicts}</em>{/if}</button>
-        {/if}
-      {/each}
+    <nav aria-label="Main" class:wide>
+      <div class="logo"><b>C&amp;B</b>{#if wide}<span>Lens</span>{@render fold()}{/if}</div>
+      {@render item('companies', 'Companies', num(D.n), () => go('companies'))}
+      {@render item('insights', 'Insights', '', () => go('insights'))}
+      {#if wide}<h2>IPO</h2>{:else}<hr>{/if}
+      {@render item('pipeline', 'Pipeline', num(app.me.pipeline), () => openIpo('pipeline'))}
+      {@render item('listed', 'Listed IPOs', num(app.me.listed), () => openIpo('listed'))}
+      {#if wide && app.views.length}<h2>Saved views</h2>
+        {#each app.views.slice(0, 6) as v (v.id)}<button class="view" title={v.name} onclick={() => go('companies', v.state)}>{@render icon('view')}<span>{v.name}</span></button>{/each}{/if}
+      <div class="foot">
+        {#if app.me.role === 'admin'}{@render item('admin', 'Admin', '', () => go('admin'))}{/if}
+        {#if !wide && room > 1100}{@render fold()}{/if}
+      </div>
+      {@render item('more', 'More', '', () => go('more'))}
     </nav>
     <div class="side">
       <header>
         <Search bind:this={search} />
+        <span class="gap"></span>
+        {#if app.me.role === 'admin' && app.me.conflicts}<button class="review" onclick={() => to('differences')}>{num(app.me.conflicts)} {app.me.conflicts === 1 ? 'change' : 'changes'} to review</button>{/if}
         <div class="me">
-          <button aria-expanded={menu} title={app.me.email} onclick={() => menu = !menu}>{app.me.name || app.me.email}</button>
-          {#if menu}<div class="pop fade-in"><b>{app.me.email}</b><span class="mut">{app.me.role === 'admin' ? 'Admin' : 'Member'}</span><button class="btn" onclick={leave}>Sign out</button></div>{/if}
+          <button aria-expanded={menu} title={app.me.email} onclick={() => menu = !menu}><i aria-hidden="true">{(app.me.name || app.me.email)[0].toUpperCase()}</i><span>{app.me.name || app.me.email.split('@')[0]}</span></button>
+          {#if menu}<div class="pop fade-in"><div class="who"><b>{app.me.email}</b><span class="mut">{app.me.role === 'admin' ? 'Admin' : 'Member'}{app.me.can_export ? ', can export' : ''}</span></div>
+            {#if app.me.role === 'admin'}<button onclick={() => to('people')}>People and roles</button><button onclick={() => to('rules')}>IPO rules</button>{/if}
+            <button class="out" onclick={leave}>Sign out</button></div>{/if}
         </div>
       </header>
-      <main class:old class:fill={app.view === 'companies' || (app.view === 'ipo' && app.ipoTab === 'listed')}>
-        {#if app.view === 'companies'}<Companies />
+      <main class:old class:fill={['companies', 'insights'].includes(app.view) || (app.view === 'ipo' && app.ipoTab === 'listed')}>
+        {#if app.view === 'companies' || app.view === 'insights'}<Companies />
         {:else if app.view === 'company'}{#key JSON.stringify(app.company)}<Company />{/key}
         {:else if app.view === 'ipo'}
-          <div class="subnav">{#each [['pipeline', 'Pipeline'], ['listed', 'Listed IPOs']] as [k, l]}<button aria-pressed={app.ipoTab === k} onclick={() => app.ipoTab = k}>{l}</button>{/each}</div>
           {#if app.ipoTab === 'listed'}<Listed />{:else}<Ipo />{/if}
         {:else if app.view === 'compare'}{#key app.compare}<Compare />{/key}
-        {:else if app.view === 'more'}<More onleave={leave} />
+        {:else if app.view === 'more'}<More onleave={leave} {link} />
         {:else}<Admin />{/if}
       </main>
+      <footer class={link}><Status {link} /></footer>
     </div>
   </div>
 {/if}
@@ -105,27 +130,33 @@
   .fail{max-width:480px;margin:26svh auto 0}.fail b{font-size:17px}.fail p{margin:5px 0 13px}
   .shell{height:100svh;display:flex}
   .side{flex:1;min-width:0;display:flex;flex-direction:column}
-  nav{width:78px;flex:none;background:var(--rail);overflow:hidden auto;padding-top:8px}
-  .logo{display:block;text-align:center;color:#fff;font-size:17px;font-weight:700;padding:8px 0 14px}
-  nav button{position:relative;width:100%;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 0;color:#C9D3DE;font-size:13px;font-weight:500}
-  nav button:hover{color:#fff}nav .on{color:#fff;background:#2C3A4A;box-shadow:inset 3px 0 var(--hot)}
-  nav :focus-visible{outline-color:#fff;outline-offset:-3px}
-  nav em{position:absolute;top:5px;right:13px;font-style:normal;font-size:13px;line-height:17px;font-weight:600;background:var(--hot);color:#1C1206;border-radius:9px;padding:0 6px}
-  nav .more{display:none}
+  nav{width:86px;flex:none;display:flex;flex-direction:column;gap:2px;background:var(--rail);color:#C9D3DE;overflow:hidden auto;scrollbar-width:thin}
+  .logo{display:flex;align-items:center;justify-content:center;gap:5px;height:57px;flex:none;margin-bottom:4px;color:#fff;font-size:18px}
+  nav button{position:relative;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:56px;margin:0 5px;border-radius:5px;font-size:13px;font-weight:500}
+  nav button:hover{background:#263342;color:#fff}nav button.on{background:#34465A;color:#fff;font-weight:600}
+  nav :focus-visible{outline-color:var(--hot);outline-offset:-2px}
+  nav em{position:absolute;top:4px;right:9px;font-style:normal;font-size:13px;line-height:17px;font-weight:600;background:var(--hot);color:#1C1206;border-radius:9px;padding:0 6px}
+  nav hr{width:100%;border:0;border-top:1px solid #34465A;margin:6px 0}
+  nav .foot{display:grid;gap:2px;margin-top:auto;padding:8px 0;border-top:1px solid #34465A}nav .more{display:none}
+  nav .fold{height:40px}
+  nav.wide{width:224px}.wide .logo{justify-content:flex-start;padding:0 8px 0 22px}.wide .fold{margin:0 0 0 auto;padding:0 9px}
+  .wide button:not(.fold){flex-direction:row;justify-content:flex-start;gap:12px;height:40px;margin:0 8px;padding:0 14px;font-size:14px}.wide button span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .wide small{margin-left:auto;color:#A9B6C4;font-weight:400}.wide .on small{color:#fff}.wide em{position:static;margin-left:auto}
+  nav h2{margin:16px 22px 4px;font-size:13px;font-weight:400;color:#A9B6C4}
+  footer{display:flex;flex-wrap:wrap;gap:2px 24px;align-items:center;min-height:35px;padding:7px var(--page);background:var(--card);border-top:1px solid var(--edge);color:var(--mut);font-size:13px}footer.slow{background:#FEF4EC}footer.off{background:#FBEDE8}
   header{display:flex;gap:16px;align-items:center;background:var(--card);border-bottom:1px solid var(--edge);padding:9px var(--page)}
-  .me{position:relative;margin-left:auto;min-width:0}.me>button{font-weight:500;max-width:200px;overflow:hidden;text-overflow:ellipsis;padding:6px 0}.me>button:hover{color:var(--acc)}
-  .pop{position:absolute;right:0;top:calc(100% + 8px);z-index:30;display:grid;gap:3px;background:var(--card);border-radius:6px;box-shadow:var(--shadow);padding:14px 16px;width:max-content;max-width:80vw}
-  .pop .btn{margin-top:10px;justify-self:start}
+  .gap{flex:1}.review{border-radius:4px;padding:6px 12px;background:var(--hot-bg);color:#7A3608;font-weight:600}.review:hover{background:#F9D9BF}
+  .me{position:relative;flex:none}.me>button{display:flex;gap:9px;align-items:center;font-weight:500;border-radius:5px;padding:3px 8px 3px 3px}.me>button:hover{background:var(--panel)}.me>button span{max-width:160px;overflow:hidden;text-overflow:ellipsis}
+  .me i{width:32px;height:32px;border-radius:50%;background:var(--acc);color:#fff;font-style:normal;font-weight:600;display:grid;place-items:center}
+  .pop{position:absolute;right:0;top:calc(100% + 8px);z-index:30;display:grid;background:var(--card);border-radius:6px;box-shadow:var(--shadow);padding:6px 0;min-width:230px;max-width:80vw}
+  .who{display:grid;padding:8px 16px 11px;border-bottom:1px solid var(--line);margin-bottom:6px;overflow-wrap:anywhere}.pop button{text-align:left;padding:9px 16px}.pop button:hover{background:var(--panel)}.out:not(:nth-child(2)){border-top:1px solid var(--line);margin-top:6px}
   main{flex:1;min-height:0;overflow:hidden auto}
   main.old{background:var(--card);--page:24px}
   main.fill{display:flex;flex-direction:column;overflow:hidden}
-  .subnav{display:flex;gap:26px;padding:0 var(--page);border-bottom:1px solid var(--edge)}
-  .subnav button{font-weight:500;padding:11px 0}.subnav button:hover{color:var(--acc)}
-  .subnav [aria-pressed=true]{color:#134A9C;font-weight:600;box-shadow:inset 0 -3px var(--acc)}
   .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--rail);color:#fff;padding:11px 15px;border-radius:4px;z-index:50;width:max-content;max-width:90vw;box-shadow:var(--shadow)}
   @media (max-width:800px){
-    .shell{flex-direction:column-reverse}.logo,nav .admin{display:none}nav .more{display:flex}
-    nav{width:100%;display:flex;padding:0;overflow:hidden}nav button{padding:8px 0 9px}nav .on{box-shadow:inset 0 3px var(--hot)}
-    .side{min-height:0}.me{display:none}.toast{bottom:76px}main.old{--page:14px}
+    .shell{flex-direction:column-reverse}.logo,nav hr,nav .foot,nav .listed,footer{display:none}
+    nav{width:100%;flex-direction:row;gap:0;overflow:hidden}nav button{flex:1;margin:0;border-radius:0}nav .more{display:flex}
+    .side{min-height:0}.me,.review,.gap{display:none}.toast{bottom:76px}main.old{--page:14px}
   }
 </style>

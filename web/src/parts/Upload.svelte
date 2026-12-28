@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import { api } from '../lib/api.js'
   import { sync } from '../lib/store.js'
-  import { app, toast } from '../lib/state.svelte.js'
+  import { app, toast, refreshMe } from '../lib/state.svelte.js'
   import { num, money } from '../lib/format.js'
   let { onloaded } = $props()
 
@@ -31,7 +31,7 @@
     working = 'Loading. Keep this page open.'; error = ''
     try {
       await api('/admin/upload/' + found.token, 'POST')
-      toast('File loaded'); reset()
+      toast('File loaded'); reset(); refreshMe()
       if (await sync()) app.rev++
       history(); onloaded?.()
     } catch (e) { error = e.message }
@@ -42,7 +42,7 @@
     if (!confirm(`Undo the upload of ${x.filename}? Changes your team made since stay.`)) return
     working = 'Undoing. Keep this page open.'; error = ''; undone = null
     try {
-      undone = await api(`/admin/uploads/${x.id}/undo`, 'POST')
+      undone = await api(`/admin/uploads/${x.id}/undo`, 'POST'); refreshMe()
       if (await sync()) app.rev++
       history(); onloaded?.()
     } catch (e) { error = e.message; history() }

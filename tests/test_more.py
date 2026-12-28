@@ -57,7 +57,7 @@ with sync_playwright() as p:
         t = a.evaluate("""async l => { const h = [...document.querySelectorAll('.th button')].find(b => b.textContent.startsWith(l)); const t = performance.now(); h.click(); await new Promise(r => requestAnimationFrame(() => setTimeout(r))); return performance.now() - t }""", label)
         print("sort by", label, round(t), "ms")
     a.set_viewport_size({"width": 1366, "height": 768}); a.screenshot(path="/tmp/s/narrow.png")
-    a.click(".tools .seg button:has-text('Charts')"); a.wait_for_selector(".plot")
+    a.click("nav button:has-text('Insights')"); a.wait_for_selector(".plot")
     t = a.evaluate("""async () => { const t = performance.now(); document.querySelector('.charts button.line').click(); await new Promise(r => requestAnimationFrame(() => setTimeout(r))); return performance.now() - t }""")
     print("chart click to redraw", round(t), "ms")
     check("no script errors", not a.errors and not m.errors, a.errors + m.errors)

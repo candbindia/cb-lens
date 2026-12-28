@@ -34,7 +34,7 @@
   p{margin:0}button:disabled{cursor:default;color:inherit}
   .line{display:grid;grid-template-columns:minmax(90px,40%) minmax(0,1fr) auto;gap:10px;width:calc(100% + 16px);margin:0 -8px;padding:4px 8px;border-radius:4px;align-items:center;text-align:left}
   .line:hover:not(:disabled),.cols button:hover:not(:disabled){background:var(--soft)}
-  .l{overflow:hidden;text-overflow:ellipsis}.line b{min-width:44px;text-align:right}
+  .l{white-space:normal;line-height:1.25;overflow-wrap:anywhere}.line b{min-width:44px;text-align:right}
   .line .bar{display:block;height:13px;background:var(--mid);min-width:2px}
   .cols{display:flex;gap:5px;align-items:flex-end;margin-top:12px}
   .cols button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;font-size:13px;border-radius:3px}
