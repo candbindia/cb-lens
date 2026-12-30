@@ -1,10 +1,11 @@
 <script>
   import { openProfile } from '../lib/state.svelte.js'
-  import { money, num } from '../lib/format.js'
+  import { money, num, fy } from '../lib/format.js'
   let { data, call } = $props(), busy = $state(false)
-  const NAMES = { name: 'Legal name', entity_type: 'Entity type', pin: 'PIN code', cap: 'Paid-up capital', profit: 'Net profit', ebitda: 'EBITDA', inc: 'Incorporated', subsectors: 'Sub-sectors' }
+  const NAMES = { name: 'Legal name', entity_type: 'Entity type', pin: 'PIN code', cap: 'Paid-up capital', profit: 'Net profit', ebitda: 'EBITDA', inc: 'Incorporated', subsectors: 'Sub-sectors', fin_date: 'Year of figures' }
+  const YEARLY = ['revenue', 'profit', 'ebitda', 'fin_date']
   const label = f => NAMES[f] || f[0].toUpperCase() + f.slice(1).replace(/_/g, ' ')
-  const show = (f, v) => v === null || v === '' || v?.length === 0 ? 'Blank' : ['revenue', 'profit', 'ebitda', 'cap'].includes(f) ? money(v) : Array.isArray(v) ? v.join(', ') : f === 'employees' ? num(+v) : String(v)
+  const show = (f, v) => v === null || v === '' || v?.length === 0 ? 'Blank' : ['revenue', 'profit', 'ebitda', 'cap'].includes(f) ? money(v) : Array.isArray(v) ? v.join(', ') : f === 'fin_date' ? fy(v) : f === 'employees' ? num(+v) : String(v)
   let many = $derived(data.conflicts.length)
   async function one(x, use) { busy = true; await call('/admin/conflicts/' + x.id, 'POST', { use }, use === 'file' ? 'Changed to the file’s value' : 'Your team’s value stays'); busy = false }
   async function all(use) {
@@ -18,7 +19,7 @@
 {#if !many}<section class="box"><b>Nothing to review</b><p class="mut">When a new file disagrees with something your team typed in, it shows up here and you choose which value to keep.</p></section>
 {:else}
   <section class="box"><p class="mut">Your team changed these before the last upload, and the file says something else. Until you choose, your team's value stays.{data.conflict_count > many ? ` Showing the first ${num(many)} of ${num(data.conflict_count)}.` : ''}</p>
-    {#each data.conflicts as x (x.id)}<div class="diff"><div><button class="link" onclick={() => openProfile({ id: x.company_id })}>{x.name}</button><div class="mut">{label(x.field)}</div></div>
+    {#each data.conflicts as x (x.id)}<div class="diff"><div><button class="link" onclick={() => openProfile({ id: x.company_id })}>{x.name}</button><div class="mut">{label(x.field)}{YEARLY.includes(x.field) && data.conflicts.some(o => o !== x && o.company_id === x.company_id && YEARLY.includes(o.field)) ? '. This company’s figures and year are settled together' : ''}</div></div>
       <div class="side ours"><small class="mut">Your team</small><b>{show(x.field, x.team_value)}</b><button class="btn" disabled={busy} onclick={() => one(x, 'team')}>Keep ours</button></div>
       <div class="side"><small class="mut">New file</small><b>{show(x.field, x.file_value)}</b><button class="btn" disabled={busy} onclick={() => one(x, 'file')}>Use file</button></div></div>{/each}</section>{/if}
 

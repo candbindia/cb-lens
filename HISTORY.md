@@ -2,6 +2,12 @@
 
 Newest changes are at the top. "Admin" means only people with the Admin role see it.
 
+## 15. The year of the figures
+- **Year of figures** on the Edit and Add company forms, next to revenue, profit and EBITDA.
+- If you change a figure but not the year, the app asks before saving. If you change the year but some figures are still the old year's, it asks about those too.
+- Revenue, profit, EBITDA and their year stay together. Once your team sets one, a later file can't change only the others. Under Differences, choosing for one settles all four for that company.
+- The rough IPO check now works for companies added by hand, and says when only the paid-up capital is missing.
+
 ## 14. Ready to go online
 - `go-online.ps1` copies the data from this PC to Supabase and checks that both sides match. `backup.ps1` saves a copy of the online data.
 - `railway.json` tells Railway how to build and check the app. The steps are in README, "Putting it online".

@@ -1,18 +1,19 @@
 <script>
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { api } from '../lib/api.js'
   import { D, sync } from '../lib/store.js'
   import { app, toast, go, back, canGoBack, openProfile, openCompare } from '../lib/state.svelte.js'
-  import { money, pct, date, num, link } from '../lib/format.js'
+  import { money, pct, date, num, link, fy } from '../lib/format.js'
   import { STAGE } from '../lib/look.js'
   import Mono from '../parts/Mono.svelte'
   import Skeleton from '../parts/Skeleton.svelte'
+  import YearPick from '../parts/YearPick.svelte'
 
   const target = $state.snapshot(app.company)
   const GROUPS = [['Business', ['name', 'status', 'entity_type', 'sectors', 'subsectors']], ['Location and contact', ['district', 'city', 'pin', 'address', 'emails', 'website']],
-    ['Money, latest year', ['revenue', 'profit', 'ebitda', 'cap', 'employees']]]
+    ['Money, latest year', ['revenue', 'profit', 'ebitda', 'fin_date', 'cap', 'employees']]]
   const LABEL = { name: 'Legal name', status: 'Status at registrar', entity_type: 'Entity type', sectors: 'Sectors, separated by commas', subsectors: 'Sub-sectors, separated by commas', district: 'District', city: 'City',
-    pin: 'PIN code', address: 'Address', emails: 'Email', website: 'Website', revenue: 'Revenue, ₹ Cr', profit: 'Net profit, ₹ Cr', ebitda: 'EBITDA, ₹ Cr', cap: 'Paid-up capital, ₹ Cr', employees: 'Employees' }
+    pin: 'PIN code', address: 'Address', emails: 'Email', website: 'Website', revenue: 'Revenue, ₹ Cr', profit: 'Net profit, ₹ Cr', ebitda: 'EBITDA, ₹ Cr', cap: 'Paid-up capital, ₹ Cr', employees: 'Employees', fin_date: 'Year of figures' }
   const SAID = { ...LABEL, sectors: 'Sectors', subsectors: 'Sub-sectors', revenue: 'Revenue', profit: 'Net profit', ebitda: 'EBITDA', cap: 'Paid-up capital' }
   const CRORES = ['revenue', 'profit', 'ebitda', 'cap'], CHOICES = { status: 'status', district: 'district', entity_type: 'entity_type', city: 'city' }
   const METRICS = [['revenue', 'Revenue'], ['ebitda', 'EBITDA'], ['pat', 'Profit after tax'], ['networth', 'Net worth'], ['nta', 'Net tangible assets'], ['debt', 'Total debt']], YEARS = [2026, 2025, 2024]
@@ -40,7 +41,7 @@
   // ---- editing
   const values = () => ({ ...Object.fromEntries(c ? GROUPS.flatMap(g => g[1]).map(k => [k, CRORES.includes(k) ? cr(c[k]) : text(c[k])]) : []),
     ...Object.fromEntries(METRICS.flatMap(([m]) => YEARS.map((_, y) => [`fin.${m}.${y}`, text(cod?.fin[m]?.[y])]))) })
-  function startEdit() { base = values(); form = { ...base }; others = []; editing = true; scrollTo() }
+  function startEdit() { base = values(); form = { ...base }; others = []; settled = ''; asking = false; editing = true; scrollTo() }
   const changed = k => text(form[k]).trim() !== base[k]
   let edits = $derived(editing ? Object.keys(form).filter(changed) : [])
   let noteEdits = $derived(cols.filter(x => text(notes[x.key]).trim() !== (noteBase[x.key] ?? '')))
@@ -58,11 +59,26 @@
     for (const k of theirs) if (text(form[k]).trim() === was[k]) form[k] = now[k]
     base = now
     const who = [...new Set(data.history.filter(h => h.id > last).map(h => h.user_email))].filter(w => w !== app.me.email)
-    if (theirs.length) others = [...others, ...theirs.map(k => ({ k, who: who.join(', ') || 'Someone', to: now[k] || 'blank', both: text(form[k]).trim() !== now[k] }))]
+    if (theirs.length) others = [...others, ...theirs.map(k => ({ k, who: who.join(', ') || 'Someone', to: (k === 'fin_date' ? fy(now[k]) : now[k]) || 'blank', both: text(form[k]).trim() !== now[k] }))]
   }
+  // revenue, profit and EBITDA belong to one year, so a change to one raises a question about the rest
+  const YEARLY = ['revenue', 'profit', 'ebitda']
+  let settled = $state(''), asking = $state(false), yearBox = $state()
+  let stamp = $derived([...YEARLY, 'fin_date'].map(k => form[k]).join('|'))
+  let doubt = $derived.by(() => {
+    if (!editing || !c || settled === stamp) return null
+    const moved = YEARLY.filter(k => changed(k) && text(form[k]).trim()), left = YEARLY.filter(k => !changed(k) && base[k])
+    if (moved.length && !changed('fin_date')) return { kind: 'year', what: moved }
+    if (changed('fin_date') && base.fin_date && form.fin_date && left.length) return { kind: 'rest', what: left }
+    return null
+  })
+  const names = ks => ks.map(k => SAID[k]).join(' and ')
+  const sure = () => { settled = stamp; save() }
+  function wipe() { for (const k of doubt.what) form[k] = ''; settled = stamp; save() }
   async function save(e) {
     e?.preventDefault()
     if (!edits.length) { editing = false; return }
+    if (doubt) { asking = true; await tick(); document.querySelector('.ask')?.scrollIntoView({ block: 'center' }); return }
     saving = true
     const main = edits.filter(k => !k.startsWith('fin.')), fin = edits.filter(k => k.startsWith('fin.')).map(k => { const [, metric, year] = k.split('.'); return { metric, year: +year, value: text(form[k]).trim() } })
     try {
@@ -160,7 +176,12 @@
     <form class="body" onsubmit={save}>
       {#if others.length}<div class="note" role="alert"><span><b>{others[0].who} changed this company while you were editing.</b> {others.map(o => `${said(o.k)} is now ${o.to}`).join('; ')}. {others.some(o => o.both) ? `You typed something else for ${others.filter(o => o.both).map(o => said(o.k)).join(', ')}, and saving will replace theirs.` : 'What you typed is still here.'}</span><button type="button" class="btn" onclick={() => others = []}>Got it</button></div>{/if}
       {#if c}{#each GROUPS as [g, keys]}<section class="box"><h3>{g}</h3><div class="fields">
-        {#each keys as k (k)}<label class:changed={changed(k)}>{LABEL[k]}<input aria-label={SAID[k]} list={CHOICES[k] ? 'd-' + k : undefined} inputmode={CRORES.includes(k) || k === 'employees' ? 'decimal' : undefined} bind:value={form[k]}>{#if changed(k)}<small>Was {base[k] || 'blank'}</small>{/if}</label>{/each}</div></section>{/each}
+        {#each keys as k (k)}{#if k === 'fin_date'}<label class:changed={changed(k)} bind:this={yearBox}>{LABEL[k]}<YearPick bind:value={form[k]} had={base[k]} />{#if changed(k)}<small>Was {fy(base[k]) || 'not known'}</small>{/if}</label>{:else}<label class:changed={changed(k)}>{LABEL[k]}<input aria-label={SAID[k]} list={CHOICES[k] ? 'd-' + k : undefined} inputmode={CRORES.includes(k) || k === 'employees' ? 'decimal' : undefined} bind:value={form[k]}>{#if changed(k)}<small>Was {base[k] || 'blank'}</small>{/if}</label>{/if}{/each}</div>
+        {#if doubt && asking && keys.includes('fin_date')}<div class="note ask" role="alert">
+          {#if doubt.kind === 'year'}<span><b>{base.fin_date ? `Are these still the ${fy(base.fin_date)} figures?` : 'Which year are these figures for?'}</b> {base.fin_date ? `You changed ${names(doubt.what)} but not the year.` : 'The rough IPO check needs the year.'}</span>
+            <button type="button" class="btn" onclick={() => yearBox.querySelector('select').focus()}>Choose the year</button><button type="button" class="btn" onclick={sure}>{base.fin_date ? `Yes, still ${fy(base.fin_date)}` : 'Save without a year'}</button>
+          {:else}<span><b>{names(doubt.what)} still {doubt.what.length > 1 ? 'hold' : 'holds'} the {fy(base.fin_date)} {doubt.what.length > 1 ? 'numbers' : 'number'}.</b> Type the {fy(form.fin_date)} {doubt.what.length > 1 ? 'ones' : 'one'}, or leave {doubt.what.length > 1 ? 'them' : 'it'} blank until you know.</span>
+            <button type="button" class="btn" onclick={wipe}>Blank {doubt.what.length > 1 ? 'them' : 'it'} and save</button><button type="button" class="btn" onclick={sure}>{doubt.what.length > 1 ? 'They are' : 'It is'} right, save</button>{/if}</div>{/if}</section>{/each}
         {#each Object.keys(CHOICES) as k}<datalist id="d-{k}">{#each D[k].d.filter(Boolean) as o}<option value={o}></option>{/each}</datalist>{/each}{/if}
       <section class="box"><h3>Three-year figures for the IPO check, ₹ Cr</h3><p class="mut">{cod ? 'The check updates when you save.' : 'Adding figures puts this company in the IPO pipeline.'} Leave a box empty if you don't have the figure.</p>
         <table class="plain"><thead><tr><th>Figure</th>{#each [2, 1, 0] as y}<th class="r">FY{YEARS[y]}</th>{/each}</tr></thead><tbody>
@@ -201,7 +222,7 @@
             {#each fit.checks as k}{@const q = blankNta(k.text)}<div class="chk"><b class={q ? 'q' : k.ok ? 'y' : 'n'} aria-label={q ? 'Not on record' : k.ok ? 'Met' : 'Not met'}>{q ? '?' : k.ok ? '✓' : '✕'}</b><span>{k.text.replace(' (blank is let through)', '')}{q ? ': not on record' : ''}</span></div>{/each}
             {#if cod.capital}<div class="chk"><b class={cod.capital.startsWith('Above') ? 'n' : cod.capital === 'Not checked' ? 'q' : 'y'}>{cod.capital.startsWith('Above') ? '✕' : cod.capital === 'Not checked' ? '?' : '✓'}</b><span>Paid-up capital: {cod.capital === 'Not checked' ? 'not on record' : cod.capital.startsWith('Above') ? 'above' + cod.capital.slice(5) : 'within the cap'}</span></div>{/if}
           {:else if cod}<p>This company is in the CODISSIA file, but its three-year figures haven't been filled in.</p><button class="btn" onclick={startEdit}>Add three years of figures</button>
-          {:else}{#if data.screen}<span class="tag {STAGE[data.screen][1]}">{data.screen}</span><p>Looks big enough for {data.screen === 'SME-scale' ? 'an SME' : 'a Mainboard'} listing, going by one year of figures. The full check needs three.</p>{:else}<p>It doesn't pass the rough screen, which looks for active, unlisted companies at least three years old with recent EBITDA.</p>{/if}
+          {:else}{#if data.screen}<span class="tag {STAGE[data.screen][1]}">{data.screen}</span><p>Looks big enough for {data.screen === 'SME-scale' ? 'an SME' : 'a Mainboard'} listing, going by one year of figures. The full check needs three.</p>{:else}{#if c.cap == null && c.ebitda > 0 && c.fin_date}<p>The rough screen needs the paid-up capital too. Add it with Edit.</p>{:else}<p>It doesn't pass the rough screen, which looks for active, unlisted companies at least three years old with recent EBITDA.</p>{/if}{/if}
             <div class="figs one"><div><span>EBITDA</span><b>{money(c.ebitda)}</b></div><div><span>Paid-up capital</span><b>{money(c.cap)}</b></div></div><button class="btn" onclick={startEdit}>Add three years of figures</button>{/if}
           <p class="mut small">A screen, not advice. Confirm against current SEBI and exchange rules.</p></section>
       </div>
@@ -248,7 +269,7 @@
 
       <section class="box" id="p-history"><h3>History</h3>
         {#if data.history.length}<table class="plain hist"><thead><tr><th style="width:17%">When</th><th style="width:20%">Who</th><th style="width:18%">What</th><th>Before</th><th>After</th><th style="width:90px"></th></tr></thead><tbody>
-          {#each data.history as h (h.id)}<tr><td>{new Date(h.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</td><td>{h.user_email}</td><td>{said(h.field)}</td><td>{h.field === 'created' ? '' : CRORES.includes(h.field) ? money(h.old) : text(h.old) || 'blank'}</td><td><b>{CRORES.includes(h.field) ? money(h.new) : text(h.new) || 'blank'}</b></td><td>{#if h.field !== 'created'}<button class="btn" onclick={() => undo(h)}>Undo</button>{/if}</td></tr>{/each}</tbody></table>
+          {#each data.history as h (h.id)}<tr><td>{new Date(h.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</td><td>{h.user_email}</td><td>{said(h.field)}</td><td>{h.field === 'created' ? '' : h.field === 'fin_date' ? fy(h.old) || 'blank' : CRORES.includes(h.field) ? money(h.old) : text(h.old) || 'blank'}</td><td><b>{h.field === 'fin_date' ? fy(h.new) || 'blank' : CRORES.includes(h.field) ? money(h.new) : text(h.new) || 'blank'}</b></td><td>{#if h.field !== 'created'}<button class="btn" onclick={() => undo(h)}>Undo</button>{/if}</td></tr>{/each}</tbody></table>
         {:else}<p class="mut">No changes yet. Every edit your team makes is listed here and can be undone.</p>{/if}</section>
     </div>
   {/if}
@@ -279,7 +300,7 @@
   .debt{display:grid;grid-template-columns:auto auto auto minmax(0,1fr);gap:5px 20px;background:var(--panel);border-radius:4px;padding:10px 13px}
   dl{display:grid;grid-template-columns:minmax(0,130px) minmax(0,1fr);gap:6px 12px;margin:0 0 12px}dt{color:var(--mut)}dd{margin:0;overflow-wrap:anywhere}.all{grid-template-columns:minmax(0,190px) minmax(0,1fr);margin:12px 0 0}
   .notes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr));gap:12px}.notes label,.fields label{display:grid;gap:4px;font-weight:500;align-content:start}.notes :is(input,select,textarea),.fields input{width:100%;font-weight:400}.long{grid-column:1/-1}.notes .btn{justify-self:start;grid-column:1/-1}textarea{resize:vertical}
-  .note{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;background:var(--hot-bg);color:#5E2C0A;border-radius:4px;padding:11px 15px}.note span{flex:1 1 380px}
+  .note{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;background:var(--hot-bg);color:#5E2C0A;border-radius:4px;padding:11px 15px}.note span{flex:1 1 380px}.ask{margin-top:14px}
   .fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:13px 18px}.changed input,input.changed{border-color:var(--hot);box-shadow:0 0 0 1px var(--hot)}.changed small{color:var(--hot-ink)}.fig{width:100%;text-align:right}
   @media (max-width:1080px){.duo,.duo.even{grid-template-columns:minmax(0,1fr)}}
   @media (max-width:800px){header{position:static}header nav{display:none}.acts{width:100%}.acts .btn{flex:1;text-align:center;padding:9px}[id^=p-]{scroll-margin-top:12px}

@@ -63,6 +63,27 @@ try:
     check("same company, team's figure kept, gaps filled, exact date in", row == [(cid, "master", 425000000, "Coimbatore", "2019-06-14")], row)
     check("clash is listed under Differences", ("revenue",) in q("select field from cbci.conflict where company_id=%s", cid)); check("now part of the files, so not removable", call(f"/companies/{cid}", "DELETE", token=A)[0] == 400)
     uid = q("select max(id) from cbci.upload")[0][0]; check("undoing that upload makes it hand-added again", call(f"/admin/uploads/{uid}/undo", "POST", token=A)[0] == 200 and q("select source,city from cbci.company where id=%s", cid) == [("team", None)])
+    # the year the figures belong to
+    row1 = lambda: q("select revenue,profit,ebitda,fin_date::text,overrides from cbci.company where cin=%s", OLD)[0]
+    def patch(changes):
+        i, ver = q("select id,version from cbci.company where cin=%s", OLD)[0]; return call(f"/companies/{i}", "PATCH", {"version": ver, "changes": changes}, M)
+    figs = lambda y, n: {"Revenue (INR)": n, "Net Profit (INR)": n / 10, "EBITDA (INR)": n / 5, "Financials As On": dt.datetime(y, 3, 31), "Incorporation Date": dt.datetime(2015, 1, 5), "Entity Type": "Private Limited Company"}
+    heads = [h for _, h, _ in load.FIELDS]; check("test uses the file's real headings", set(figs(2025, 1)) <= set(heads), set(figs(2025, 1)) - set(heads))
+    upload(master("d", [co(OLD, "ALPHA LIMITED", **figs(2025, 4e8))])); check("file's year comes in", row1()[3] == "2025-03-31")
+    check("a year that hasn't ended is refused", patch({"fin_date": f"{dt.date.today().year + 1}-03-31"})[0] == 400); check("nonsense year is refused", patch({"fin_date": "soon"})[0] == 400)
+    check("new figures with their year", patch({"revenue": 550000000, "ebitda": 1.5e8, "fin_date": "2026-03-31"})[0] == 200 and row1()[:4] == (550000000, 4e7, 1.5e8, "2026-03-31"), row1())
+    check("figures and year are held together", {"revenue", "profit", "ebitda", "fin_date"} <= set(row1()[4]))
+    i = q("select id from cbci.company where cin=%s", OLD)[0][0]
+    check("rough IPO check runs on them", call(f"/companies/{i}", token=M)[1]["screen"] == "Mainboard-scale")
+    h = [x for x in call(f"/companies/{i}", token=M)[1]["history"] if x["field"] == "fin_date"][0]; check("year is in the history", (h["old"], h["new"]) == ("2025-03-31", "2026-03-31"))
+    check("and can be undone", call(f"/history/{h['id']}/undo", "POST", token=M)[0] == 200 and row1()[3] == "2025-03-31"); patch({"fin_date": "2026-03-31"})
+    upload(master("e", [co(OLD, "ALPHA LIMITED", **figs(2025, 4.1e8))])); check("an older file changes neither", row1()[:4] == (550000000, 4e7, 1.5e8, "2026-03-31"), row1())
+    clash = q("select id,field from cbci.conflict where company_id=%s order by id", i); check("all of them are listed as differences", {x[1] for x in clash} == {"revenue", "profit", "ebitda", "fin_date"}, clash)
+    check("choosing the file for one settles all", call(f"/admin/conflicts/{clash[0][0]}", "POST", {"use": "file"}, A)[0] == 200 and row1()[:4] == (4.1e8, 4.1e7, 8.2e7, "2025-03-31") and q("select count(*) from cbci.conflict where company_id=%s", i)[0][0] == 0, row1())
+    check("and the file may update them again", not set(row1()[4]) & {"revenue", "profit", "ebitda", "fin_date"})
+    patch({"revenue": 1}); upload(master("f", [co(OLD, "ALPHA LIMITED", **figs(2025, 5e8))])); ids = [x[0] for x in q("select id from cbci.conflict where company_id=%s", i)]
+    check("settling many at once works too", call("/admin/conflicts", "POST", {"use": "file", "ids": ids}, A)[0] == 200 and row1()[:3] == (5e8, 5e7, 1e8), row1())
+    y = add("AAB-7777", {"name": "Year LLP", "revenue": 100, "fin_date": "2026-03-31"})[1]["id"]; check("added with its year", q("select fin_date::text, overrides from cbci.company where id=%s", y)[0][0] == "2026-03-31"); call(f"/companies/{y}", "DELETE", token=A)
     # remove, with everything that points at it
     two = add("AAB-1234", {"name": "Second LLP"})[1]["id"]; call(f"/companies/{two}/figures", "POST", {"figures": [{"metric": "revenue", "year": 0, "value": 5}]}, M)
     q("insert into cbci.ipo_listing(board,company_id,name) values('SME',%s,'x')", two)

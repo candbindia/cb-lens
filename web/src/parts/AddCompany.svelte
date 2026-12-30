@@ -1,6 +1,7 @@
 <script>
   // a company that isn't in any file yet. The CIN decides whether it is new; the name only warns.
-  import { untrack } from 'svelte'
+  import { tick, untrack } from 'svelte'
+  import YearPick from './YearPick.svelte'
   import { api } from '../lib/api.js'
   import { D, str, sync } from '../lib/store.js'
   import { app, toast, openProfile } from '../lib/state.svelte.js'
@@ -9,8 +10,8 @@
   const CIN = /^([LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}|[A-Z]{3}-\d{4}|F\d{5})$/   // the same rule as the uploads
   const tidy = v => v.replace(/\s/g, '').toUpperCase()
   const given = untrack(() => start), isCin = CIN.test(tidy(given))
-  const blank = { name: isCin ? '' : given, cin: isCin ? tidy(given) : '', year: '', entity_type: '', status: 'Active', sectors: '', subsectors: '', district: '', city: '', revenue: '', profit: '', ebitda: '', cap: '', website: '', emails: '' }
-  let f = $state({ ...blank }), touched = $state({}), error = $state(''), saving = $state(false), asked = $state(false)
+  const blank = { name: isCin ? '' : given, cin: isCin ? tidy(given) : '', year: '', entity_type: '', status: 'Active', sectors: '', subsectors: '', district: '', city: '', revenue: '', profit: '', ebitda: '', cap: '', website: '', emails: '', fin_date: '' }
+  let f = $state({ ...blank }), touched = $state({}), error = $state(''), saving = $state(false), asked = $state(false), yearless = $state('')
   let cin = $derived(tidy(f.cin)), valid = $derived(CIN.test(cin))
   let same = $derived(valid ? D.cin.indexOf(cin) : -1)
 
@@ -49,8 +50,10 @@
     if (!valid) return dialog.querySelector('#add-cin').focus()
     if (same >= 0) return
     for (const [k, l] of MONEY) if (f[k] && !isFinite(+plain(f[k]))) { error = `${l}: enter a number`; return }
+    // a number without a year can't be compared or checked, so ask once
+    if (MONEY.slice(0, 3).some(([k]) => plain(f[k])) && !f.fin_date && yearless !== 'fine') { yearless = 'ask'; await tick(); dialog.querySelector('.ask').scrollIntoView({ block: 'center' }); return }
     saving = true
-    const fields = Object.fromEntries(['name', 'entity_type', 'status', 'sectors', 'subsectors', 'district', 'city', 'website', 'emails'].map(k => [k, String(value(k)).trim()]))
+    const fields = Object.fromEntries(['name', 'entity_type', 'status', 'sectors', 'subsectors', 'district', 'city', 'website', 'emails', 'fin_date'].map(k => [k, String(value(k)).trim()]))
     for (const [k] of MONEY) if (plain(f[k])) fields[k] = Math.round(+plain(f[k]) * 1e7)
     try {
       const { id } = await api('/companies', 'POST', { cin, year: String(value('year')).trim(), fields })
@@ -82,7 +85,8 @@
       <h3>Place and contact <span class="mut">optional</span></h3>
       <div class="two">{@render pick('district', 'District')}<label>City<input bind:value={f.city}></label><label>Website<input bind:value={f.website}></label><label>Email<input bind:value={f.emails}></label></div>
       <h3>Money, latest year, ₹ Cr <span class="mut">optional</span></h3>
-      <div class="two">{#each MONEY as [k, l]}<label>{l}<input inputmode="decimal" bind:value={f[k]}></label>{/each}</div>
+      <div class="two">{#each MONEY as [k, l]}<label>{l}<input inputmode="decimal" bind:value={f[k]}></label>{/each}<label>Year of figures<YearPick bind:value={f.fin_date} /></label></div>
+      {#if yearless === 'ask' && !f.fin_date}<div class="note ask" role="alert"><b>Which year are these figures for?</b><span>Choose it above. The rough IPO check needs the year.</span><button type="button" class="btn" onclick={() => { yearless = 'fine'; dialog.querySelector('form').requestSubmit() }}>Add without a year</button></div>{/if}
     </div>
     <footer>{#if error}<p class="wrong" role="alert">{error}</p>{/if}<button class="btn primary" disabled={saving || same >= 0}>{saving ? 'Adding…' : 'Add company'}</button><span class="mut">Everyone on the team will see it.</span></footer>
   </form>

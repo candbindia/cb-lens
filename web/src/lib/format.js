@@ -19,3 +19,6 @@ export const date = v => {
 }
 // only real web links become clickable
 export const link = u => !u ? null : /^https?:\/\//i.test(u) ? u : /^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(u) ? 'https://' + u : null
+
+// a year-end as people say it: 31 March 2026 is FY26. Any other day is shown as it is.
+export const fy = d => !d ? '' : d.slice(5) === '03-31' ? 'FY' + d.slice(2, 4) : new Date(d).toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: 'UTC' })

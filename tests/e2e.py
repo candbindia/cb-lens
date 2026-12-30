@@ -80,7 +80,8 @@ with sync_playwright() as p:
     a.get_by_label("Employees", exact=True).fill("1,234"); a.get_by_label("Net profit", exact=True).fill("12.5")
     for y in (2024, 2025, 2026):
         for metric, v in (("Revenue", 200), ("EBITDA", 30), ("Profit after tax", 12), ("Net worth", 50), ("Net tangible assets", 40), ("Total debt", 10)): a.get_by_label(f"{metric} FY{y}", exact=True).fill(str(v + y - 2024))
-    a.locator(".acts .btn.primary").click(); a.wait_for_selector(".verdict", timeout=8000); text = a.inner_text(".page")
+    a.locator(".acts .btn.primary").click(); a.wait_for_selector(".ask"); check("a new figure asks for its year", "still the FY" in a.inner_text(".ask"), a.inner_text(".ask")[:60]); a.click(".ask button:has-text('Yes, still')")
+    a.wait_for_selector(".verdict", timeout=8000); text = a.inner_text(".page")
     check("three-year figures give a verdict", "Mainboard" in a.inner_text(".verdict"), a.inner_text(".verdict")); check("crores saved correctly", "₹12.5 Cr" in a.inner_text(".figs") and "1,234" in a.inner_text(".figs"))
     check("no unsaved state left", not a.evaluate("() => document.querySelector('.acts').innerText.includes('Save')"))
     a.keyboard.press("Escape"); a.wait_for_selector(".count"); check("Esc goes back to the same list", "Mainboard-scale" in a.inner_text(".chips"))

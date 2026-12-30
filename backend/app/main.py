@@ -26,6 +26,7 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 TEXT = ["name", "district", "city", "pin", "address", "emails", "status", "entity_type", "website"]
 NUMBER = ["cap", "revenue", "profit", "ebitda", "employees"]
 LISTS = ["sectors", "subsectors"]
+DATED = ["fin_date"]   # the year-end the latest figures belong to
 TYPES = ["text", "number", "date", "dropdown", "yesno", "notes"]
 
 
@@ -207,6 +208,14 @@ def clean(field, value, col=None):
         items = value if isinstance(value, list) else str(value).split(",")
         return list(dict.fromkeys(str(t).strip()[:80] for t in items if str(t).strip()))[:20]
     s = str(value).strip()[:5000 if kind == "notes" else 500]
+    if field in DATED:
+        try:
+            d = dt.date.fromisoformat(s)
+        except ValueError:
+            bad("Year of figures: choose a year")
+        if not dt.date(1980, 1, 1) <= d <= dt.date.today():
+            bad("Year of figures: that year hasn't ended yet, or is too far back")
+        return d.isoformat()
     if kind == "date":
         try:
             dt.date.fromisoformat(s)
@@ -217,6 +226,16 @@ def clean(field, value, col=None):
     if kind == "yesno" and s not in ("Yes", "No"):
         bad("Choose Yes or No")
     return s
+
+
+def plain(v):
+    """A date the way it is written in the history: as text."""
+    return v.isoformat() if isinstance(v, dt.date) else v
+
+
+def keep_together(c, cid):
+    """Revenue, profit, EBITDA and their year describe one year. Once the team sets one, a later file can't change only the others."""
+    c.execute("update cbci.company set overrides=array(select distinct unnest(overrides || %s::text[])) where id=%s", (list(load.FIGURES), cid))
 
 
 def apply(c, cid, field, value, email, version):
@@ -234,9 +253,9 @@ def apply(c, cid, field, value, email, version):
             del custom[key]
         c.execute("update cbci.company set custom=%s, version=%s, updated_at=now() where id=%s", (Jsonb(custom), version, cid))
     else:
-        if field not in TEXT + NUMBER + LISTS:
+        if field not in TEXT + NUMBER + LISTS + DATED:
             bad("This field cannot be edited")
-        value, old = clean(field, value), r[field]
+        value, old = clean(field, value), plain(r[field])
         if old == value:
             return False
         c.execute(f'update cbci.company set "{field}"=%s, overrides=array(select distinct unnest(overrides || %s::text)), '
@@ -256,8 +275,9 @@ def edit(cid: int, body: dict = Body(...), u=Depends(auth.user)):
         r = company_or_404(c, cid, lock=True)
         if body.get("version") != r["version"]:
             bad("Someone else changed this company while you were editing. It has been reloaded; check and save again.", 409)
-        for f, val in edits.items():
-            apply(c, cid, f, val, u["email"], v)
+        done = [f for f, val in edits.items() if apply(c, cid, f, val, u["email"], v)]
+        if set(done) & set(load.FIGURES):
+            keep_together(c, cid)
         return {"row": data.rows_for(c, "where id=%s", (cid,))[0]}
 
 
@@ -271,7 +291,7 @@ def add_company(body: dict = Body(...), u=Depends(auth.user)):
     if not (load.CIN.match(cin) or load.FOREIGN.match(cin)):
         bad("That isn't a valid CIN. It has 21 letters and numbers, like U29120TZ1987PTC002149. An LLP number looks like AAB-1234.")
     fields = body.get("fields")
-    if not isinstance(fields, dict) or not set(fields) <= set(TEXT + NUMBER + LISTS):
+    if not isinstance(fields, dict) or not set(fields) <= set(TEXT + NUMBER + LISTS + DATED):
         bad("This field cannot be filled in here")
     values = {f: clean(f, v) for f, v in fields.items()}
     values = {f: v for f, v in values.items() if v not in (None, [])}
@@ -290,9 +310,10 @@ def add_company(body: dict = Body(...), u=Depends(auth.user)):
         if same:
             bad(f"{same['name']} already has this CIN.", 409)
         cols = list(values)
+        held = sorted({*cols, *(load.FIGURES if set(cols) & set(load.FIGURES) else ())})
         cid = c.execute(f"""insert into cbci.company(cin,inc,listed,source,overrides,version,{",".join(cols)})
                             values(%s,%s,%s,'team',%s,%s,{",".join(["%s"] * len(cols))}) returning id""",
-                        [cin, year or None, "Yes" if cin[0] == "L" and "-" not in cin else "No", cols, v] + list(values.values())).fetchone()["id"]
+                        [cin, year or None, "Yes" if cin[0] == "L" and "-" not in cin else "No", held, v] + list(values.values())).fetchone()["id"]
         c.execute("insert into cbci.history(company_id,field,old,new,user_email) values(%s,'created',null,%s,%s)", (cid, Jsonb(values["name"]), u["email"]))
         # a CODISSIA company still waiting for a match is linked by its name, the way the loader does it
         mine = load.norm(values["name"])
@@ -402,7 +423,7 @@ def undo(hid: int, u=Depends(auth.user)):
             set_fin(c, h["codissia_id"], metric, int(year), h["old"], u["email"], v)
         else:
             r = company_or_404(c, h["company_id"], lock=True)
-            cur = r["custom"].get(h["field"][7:]) if h["field"].startswith("custom.") else r[h["field"]]
+            cur = r["custom"].get(h["field"][7:]) if h["field"].startswith("custom.") else plain(r[h["field"]])
             if cur != h["new"]:
                 bad(later, 409)
             apply(c, h["company_id"], h["field"], h["old"], u["email"], v)
@@ -686,6 +707,19 @@ def save_thresholds(body: dict = Body(...), u=Depends(auth.admin)):
 
 
 def settle(c, x, use, v, u):
+    # figures of one year go together: choosing for one chooses for the company's others too
+    if x["field"] in load.FIGURES:
+        rows = c.execute("select * from cbci.conflict where company_id=%s and field = any(%s)", (x["company_id"], list(load.FIGURES))).fetchall()
+        if use == "file" and rows:
+            c.execute("update cbci.company set overrides=array(select unnest(overrides) except select unnest(%s::text[])) where id=%s",
+                      (list(load.FIGURES), x["company_id"]))
+    else:
+        rows = c.execute("select * from cbci.conflict where id=%s", (x["id"],)).fetchall()
+    for r in rows:   # none left if an earlier one in the same group already settled it
+        settle_one(c, r, use, v, u)
+
+
+def settle_one(c, x, use, v, u):
     if use == "file":
         company_or_404(c, x["company_id"], lock=True)
         f, val = x["field"], x["file_value"]
