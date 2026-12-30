@@ -4,7 +4,7 @@
   import { api } from '../lib/api.js'
   import { D, str, tags, custom, stage, sync } from '../lib/store.js'
   import { run, blankFilters, BLANK } from '../lib/engine.js'
-  import { app, toggle, toast, go, openProfile, loadViews } from '../lib/state.svelte.js'
+  import { app, toggle, toast, go, openProfile, rest, loadViews } from '../lib/state.svelte.js'
   import { money, num, pct } from '../lib/format.js'
   import { median } from '../lib/stats.js'
   import { STAGE, sectorColor } from '../lib/look.js'
@@ -251,7 +251,7 @@
             {#each visible as i, n (i)}
               {@const t = (app.rev, STAGE[stage(i)])}
               <div class="tr" style="top:{(first + n) * H}px;height:{H}px;grid-template-columns:{grid}">
-                <button class="name" title={D.name[i]} onclick={() => open(i)}><Mono name={D.name[i]} sector={tags('sectors', i)[0]} size={phone ? 36 : 29} /><span class="nm"><span>{(app.rev, D.name[i])}</span>{#if phone}<small class="mut">{[str('district', i), tags('sectors', i)[0]].filter(Boolean).join(', ')}</small>{:else}<code>{D.cin[i]}</code>{/if}</span></button>
+                <button class="name" title={D.name[i]} onpointerenter={() => rest(D.id[i])} onpointerleave={() => rest()} onclick={() => open(i)}><Mono name={D.name[i]} sector={tags('sectors', i)[0]} size={phone ? 36 : 29} /><span class="nm"><span>{(app.rev, D.name[i])}</span>{#if phone}<small class="mut">{[str('district', i), tags('sectors', i)[0]].filter(Boolean).join(', ')}</small>{:else}<code>{D.cin[i]}</code>{/if}</span></button>
                 {#if phone}<div class="ph"><b>{D.revenue[i] === null ? '' : money(D.revenue[i])}</b>{#if t}<span class="tag {t[1]}">{t[0]}</span>{/if}</div>{/if}
                 {#each columns as c (c[0])}
                   {#if c[3]}

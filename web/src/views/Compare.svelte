@@ -1,6 +1,6 @@
 <script>
-  import { api } from '../lib/api.js'
-  import { app, openProfile, leaveCompare, swapCompare } from '../lib/state.svelte.js'
+  import { page } from '../lib/api.js'
+  import { app, openProfile, rest, leaveCompare, swapCompare } from '../lib/state.svelte.js'
   import { D, lower } from '../lib/store.js'
   import { num, money, pct } from '../lib/format.js'
   import { STAGE } from '../lib/look.js'
@@ -16,7 +16,7 @@
     if (by) p.set('by', by)
     if (tag) p.set('tag', tag)
     const mine = ++latest; busy = true
-    api(`/companies/${app.compare}/compare?${p}`).then(r => { if (mine === latest) { data = r; error = '' } })
+    page(`/companies/${app.compare}/compare?${p}`, r => { if (mine === latest) { data = r; error = '' } })
       .catch(e => { if (mine === latest) error = e.message }).finally(() => { if (mine === latest) busy = false })
   })
   const show = (v, kind) => v === null || v === undefined ? 'n/a' : kind === 'money' ? money(v) : kind === 'pct' ? pct(v) : v.toLocaleString('en-IN', { maximumFractionDigits: kind === 'count' ? 0 : 1 })
@@ -26,7 +26,7 @@
     app.rev; tries
     const other = app.versus
     if (!other) { pair = null; return }
-    api(`/companies/${app.compare}/versus/${other}`).then(r => { if (app.versus === other) { pair = r; error = '' } })
+    page(`/companies/${app.compare}/versus/${other}`, r => { if (app.versus === other) { pair = r; error = '' } })
       .catch(e => error = e.message)
   })
   // names that match what's typed, those starting with it first
@@ -138,7 +138,7 @@
       {#if data.close.length}
         <p class="mut">Similar revenue, same district first. Likely competitors, not confirmed ones.</p>
         <div class="side" style="--cols:{data.close.length + 1}">
-          <table class="plain"><thead><tr><th></th><th class="r">This company</th>{#each data.close as p}<th class="r"><button class="link" title={p.name} onclick={() => openProfile({ id: p.id })}>{p.name}</button></th>{/each}</tr></thead>
+          <table class="plain"><thead><tr><th></th><th class="r">This company</th>{#each data.close as p}<th class="r"><button class="link" title={p.name} onpointerenter={() => rest(p.id)} onpointerleave={() => rest()} onclick={() => openProfile({ id: p.id })}>{p.name}</button></th>{/each}</tr></thead>
             <tbody>
               <tr><td>District</td><td class="r">{data.mine.district || 'n/a'}</td>{#each data.close as p}<td class="r">{p.district || 'n/a'}</td>{/each}</tr>
               {#each data.measures as m, i}<tr><td>{m.label}</td><td class="r me">{show(data.mine.values[i], m.kind)}</td>{#each data.close as p}<td class="r">{show(p.values[i], m.kind)}</td>{/each}</tr>{/each}

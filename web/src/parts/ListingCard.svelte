@@ -1,5 +1,5 @@
 <script>
-  import { api } from '../lib/api.js'
+  import { page } from '../lib/api.js'
   import { app, openProfile, openCompare } from '../lib/state.svelte.js'
   import { money, num, date } from '../lib/format.js'
 
@@ -25,7 +25,7 @@
   let company = $state.raw(null), error = $state('')
   $effect(() => {
     app.rev
-    if (r.company_id) api('/companies/' + r.company_id).then(x => { company = x.company; error = '' }).catch(e => error = e.message)
+    if (r.company_id) page('/companies/' + r.company_id, x => { company = x.company; error = '' }).catch(e => error = e.message)
   })
   const go = x => app.cards.push(id(x))
   const close = () => app.cards = []

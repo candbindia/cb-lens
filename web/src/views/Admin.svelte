@@ -1,7 +1,7 @@
 <script>
   // one page per job, with the list of jobs on the left
   import { onMount } from 'svelte'
-  import { api } from '../lib/api.js'
+  import { api, page } from '../lib/api.js'
   import { sync } from '../lib/store.js'
   import { app, toast, openAdmin } from '../lib/state.svelte.js'
   import { num } from '../lib/format.js'
@@ -13,7 +13,7 @@
   import IpoRules from '../parts/IpoRules.svelte'
 
   let data = $state.raw(null)
-  async function load() { try { data = await api('/admin'); app.me.conflicts = data.conflict_count } catch (e) { toast(e.message) } }
+  async function load() { try { await page('/admin', d => { data = d; app.me.conflicts = d.conflict_count }) } catch (e) { toast(e.message) } }
   onMount(load)
   // every save goes through here: tell the person, bring in the change, read the page again
   async function call(path, method, body, done = 'Saved') {

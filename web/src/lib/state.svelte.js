@@ -1,5 +1,5 @@
 import { blankFilters } from './engine.js'
-import { api } from './api.js'
+import { api, warm } from './api.js'
 export const app = $state({ me: null, rev: 0, view: 'companies', filters: blankFilters(), sort: ['revenue', true], listTop: 0,
   company: null, ipoTab: 'pipeline', compare: null, versus: null, compareMode: 'sector', cards: [], dirty: false, toast: '', views: [], part: 'upload' })
 
@@ -35,6 +35,10 @@ export function go(view, filters) {
   if (filters) { app.filters = { ...blankFilters(), ...filters }; app.listTop = 0 }
 }
 export const openProfile = p => visit({ view: 'company', company: p })
+// resting the pointer on a company starts fetching its page, so it is usually there by the time of the click
+let resting
+export function rest(id) { clearTimeout(resting); if (id) resting = setTimeout(() => companyPaths(id).forEach(warm), 60) }
+export const companyPaths = id => [`/companies/${id}`, `/companies/${id}/compare`]
 export const openAdmin = part => (app.view !== 'admin' || app.part !== part) && visit({ view: 'admin', part, cards: [] })
 export const openIpo = tab => visit({ view: 'ipo', ipoTab: tab, cards: [] })
 export const openCompare = (id, mode = 'sector') => visit({ view: 'compare', compare: id, versus: null, compareMode: mode })
@@ -42,9 +46,9 @@ export const swapCompare = () => visit({ compare: app.versus, versus: app.compar
 export const leaveCompare = back
 
 // saved views are listed in the sidebar, on both list pages and under More, so they are kept in one place
-export const loadViews = () => api('/views').then(v => app.views = v).catch(e => toast(e.message))
+export const loadViews = () => api('/views', 'GET', undefined, false, true).then(v => app.views = v).catch(e => toast(e.message))
 // the counts in the sidebar and the upload date in the footer, after an upload
-export const refreshMe = () => api('/me').then(m => Object.assign(app.me, m)).catch(() => {})
+export const refreshMe = () => api('/me', 'GET', undefined, false, true).then(m => Object.assign(app.me, m)).catch(() => {})
 
 let timer
 export function toast(m) { app.toast = m; clearTimeout(timer); timer = setTimeout(() => app.toast = '', 6000) }

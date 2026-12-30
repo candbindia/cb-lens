@@ -9,10 +9,10 @@
 </div>
 
 <style>
-  .skel{display:flex;flex-direction:column;gap:12px;padding:var(--g) 0}
+  .skel{display:flex;flex-direction:column;gap:12px;padding:var(--g) 0;animation:fade-in .2s .12s backwards}
   .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
   i{display:block;height:18px;border-radius:3px;background:var(--soft);animation:pulse 1.2s ease-in-out infinite alternate}
   .tile{height:64px}
   @keyframes pulse{to{opacity:.45}}
-  @media (prefers-reduced-motion:reduce){i{animation:none}}
+  @media (prefers-reduced-motion:reduce){i,.skel{animation:none}}
 </style>

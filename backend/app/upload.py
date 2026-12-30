@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 
 import load
-from .db import tx, next_version
+from .db import read, tx, next_version
 
 MAX_BYTES = 100 * 1024 * 1024
 KINDS = {"master": "Master database", "funding": "Funding rounds", "ipo": "SME and Mainboard IPO listings", "codissia": "CODISSIA workbook"}
@@ -459,7 +459,7 @@ def apply(token, who):
 
 
 def history():
-    with tx() as c:
+    with read() as c:
         rows = c.execute("select id,at,who,kind,filename,summary,undone_at from cbci.upload order by id desc limit 20").fetchall()
         u, ok = latest(c)
     return [{**r, "at": r["at"].isoformat(), "undone_at": r["undone_at"] and r["undone_at"].isoformat(),

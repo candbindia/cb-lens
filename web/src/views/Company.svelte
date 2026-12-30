@@ -1,8 +1,8 @@
 <script>
   import { onMount, tick } from 'svelte'
-  import { api } from '../lib/api.js'
-  import { D, sync } from '../lib/store.js'
-  import { app, toast, go, back, canGoBack, openProfile, openCompare } from '../lib/state.svelte.js'
+  import { api, page } from '../lib/api.js'
+  import { D, sync, rowOf, tags } from '../lib/store.js'
+  import { app, toast, go, back, canGoBack, openProfile, openCompare, companyPaths, rest } from '../lib/state.svelte.js'
   import { money, pct, date, num, link, fy } from '../lib/format.js'
   import { STAGE } from '../lib/look.js'
   import Mono from '../parts/Mono.svelte'
@@ -25,18 +25,27 @@
   const cr = v => v === null || v === undefined ? '' : String(+(v / 1e7).toFixed(7))
   const crore = v => v === null || v === undefined ? 'n/a' : '₹' + v.toLocaleString('en-IN', { maximumFractionDigits: 1 }) + ' Cr'
 
+  const [main, side] = target.cod ? ['/codissia/' + target.cod] : companyPaths(target.id)
+  let turn = 0
+  const known = rowOf.get(target.id)   // the list already has the name, so it shows while the rest arrives
   async function load() {
-    try { data = await api(target.cod ? '/codissia/' + target.cod : '/companies/' + target.id + (basis ? '?basis=' + encodeURIComponent(basis) : '')); error = '' } catch (e) { error = e.message; return }
-    if (data.company) api(`/companies/${data.company.id}/compare`).then(r => sector = r).catch(() => {})
+    const mine = ++turn, mineOnly = f => d => { if (mine === turn) f(d) }
+    if (side) page(side, mineOnly(d => sector = d)).catch(() => {})
+    try { await page(main + (basis ? '?basis=' + encodeURIComponent(basis) : ''), mineOnly(d => { if (editing) merge(d); else take(d) })) } catch (e) { if (mine === turn) error = e.message }
+  }
+  function take(d) {
+    const first = !data
+    data = d; error = ''
+    if (first && target.part) setTimeout(() => jump(target.part))
     const now = Object.fromEntries(cols.map(x => [x.key, text(data.company?.custom[x.key])]))
     // a colleague's change shows up, but never over something typed here
     for (const k in now) if (!(k in notes) || notes[k] === (noteBase[k] ?? '')) notes[k] = now[k]
     noteBase = now
   }
-  onMount(async () => { await load(); if (target.part) setTimeout(() => jump(target.part)) })
+  onMount(load)
   let seen = app.rev
-  $effect(() => { if (app.rev !== seen) { seen = app.rev; editing ? merge() : load() } })
-  const reload = async () => { await load(); if (await sync()) { app.rev++; seen = app.rev } }
+  $effect(() => { if (app.rev !== seen) { seen = app.rev; load() } })
+  const reload = async () => { const [, moved] = await Promise.all([load(), sync()]); if (moved) { app.rev++; seen = app.rev } }
 
   // ---- editing
   const values = () => ({ ...Object.fromEntries(c ? GROUPS.flatMap(g => g[1]).map(k => [k, CRORES.includes(k) ? cr(c[k]) : text(c[k])]) : []),
@@ -52,9 +61,9 @@
   const said = k => k === 'created' ? 'Company added' : k.startsWith('fin.') ? `${METRICS.find(m => m[0] === k.split('.')[1])[1]} FY${YEARS[k.split('.')[2]]}` : k.startsWith('custom.') ? cols.find(x => x.key === k.slice(7))?.label || k.slice(7) : SAID[k] || k
 
   // someone else saved while this form was open: take in what they changed, keep what was typed here, and say so
-  async function merge() {
+  function merge(d) {
     const was = base, last = data.history[0]?.id || 0
-    await load()
+    take(d)
     const now = values(), theirs = Object.keys(now).filter(k => now[k] !== was[k])
     for (const k of theirs) if (text(form[k]).trim() === was[k]) form[k] = now[k]
     base = now
@@ -80,11 +89,11 @@
     if (!edits.length) { editing = false; return }
     if (doubt) { asking = true; await tick(); document.querySelector('.ask')?.scrollIntoView({ block: 'center' }); return }
     saving = true
-    const main = edits.filter(k => !k.startsWith('fin.')), fin = edits.filter(k => k.startsWith('fin.')).map(k => { const [, metric, year] = k.split('.'); return { metric, year: +year, value: text(form[k]).trim() } })
+    const own = edits.filter(k => !k.startsWith('fin.')), fin = edits.filter(k => k.startsWith('fin.')).map(k => { const [, metric, year] = k.split('.'); return { metric, year: +year, value: text(form[k]).trim() } })
     try {
-      for (const k of [...main.filter(k => CRORES.includes(k)), ...edits.filter(k => k.startsWith('fin.'))]) if (text(form[k]).trim() && !isFinite(+text(form[k]).replace(/,/g, ''))) throw new Error(`${said(k)}: enter a number`)
+      for (const k of [...own.filter(k => CRORES.includes(k)), ...edits.filter(k => k.startsWith('fin.'))]) if (text(form[k]).trim() && !isFinite(+text(form[k]).replace(/,/g, ''))) throw new Error(`${said(k)}: enter a number`)
       const clean = v => text(v).trim().replace(/,/g, '')
-      if (main.length) await api('/companies/' + c.id, 'PATCH', { version: c.version, changes: Object.fromEntries(main.map(k => { const v = text(form[k]).trim(); return [k, CRORES.includes(k) ? (v ? Math.round(+clean(v) * 1e7) : '') : k === 'employees' ? clean(v) : v] })) })
+      if (own.length) await api('/companies/' + c.id, 'PATCH', { version: c.version, changes: Object.fromEntries(own.map(k => { const v = text(form[k]).trim(); return [k, CRORES.includes(k) ? (v ? Math.round(+clean(v) * 1e7) : '') : k === 'employees' ? clean(v) : v] })) })
       if (fin.length) {
         const figures = fin.map(f => ({ ...f, value: clean(f.value) }))
         if (cod) await api(`/codissia/${cod.id}/fin`, 'PATCH', { version: cod.version, figures })
@@ -92,8 +101,8 @@
       }
       editing = false; app.dirty = false; toast('Saved'); await reload(); scrollTo()
     } catch (x) {
-      if (x.status === 409) { toast('Someone else changed this company while you were editing. Check the note at the top, then save again.'); await merge(); scrollTo() }
-      else { toast(x.message); if (main.length) await merge() }
+      if (x.status === 409) { toast('Someone else changed this company while you were editing. Check the note at the top, then save again.'); await load(); scrollTo() }
+      else { toast(x.message); if (own.length) await load() }
     }
     saving = false
   }
@@ -158,7 +167,10 @@
 
 <div class="page" use:watchScroll>
 {#if error && !data}<div class="box fail"><b>Couldn't load this company</b><p>{error}</p><div class="row"><button class="btn primary" onclick={load}>Try again</button><button class="btn" onclick={back}>Go back</button></div></div>
-{:else if !data}<div style="padding:18px"><Skeleton tiles={4} rows={12} /></div>
+{:else if !data}
+  {#if known !== undefined}<header><div class="crumb"><button class="link" title="Esc" onclick={back}>‹ {canGoBack() ? 'Back' : 'Companies'}</button></div>
+    <div class="who"><Mono name={D.name[known]} sector={tags('sectors', known)[0]} size={52} /><div class="names"><h1>{D.name[known]}</h1><div class="facts"><code>{D.cin[known]}</code></div></div></div></header>{/if}
+  <div style="padding:18px"><Skeleton tiles={4} rows={12} /></div>
 {:else}
   <header>
     <div class="crumb"><button class="link" title="Esc" onclick={back}>‹ {canGoBack() ? 'Back' : 'Companies'}</button>{#if c?.sectors[0]}<span class="mut">/</span><button class="link" onclick={() => go('companies', { sel: { sectors: [c.sectors[0]] } })}>{c.sectors[0]}</button>{/if}</div>
@@ -239,7 +251,7 @@
         {#if data.peers?.close.length}{@const hi = Math.max(c.revenue || 0, ...data.peers.close.map(x => x.revenue))}
           <table class="plain peers"><thead><tr><th style="width:36%">Company</th><th>District</th><th style="width:28%">Revenue</th><th class="r">Net profit</th></tr></thead><tbody>
             <tr class="self"><td><b>{c.name}</b></td><td>{c.district || 'n/a'}</td><td><span class="rv"><span>{money(c.revenue)}</span><i style="width:{Math.max(0, c.revenue || 0) / hi * 100}%;background:var(--hot)"></i></span></td><td class="r">{money(c.profit)}</td></tr>
-            {#each data.peers.close as x (x.id)}<tr><td><button class="link" onclick={() => openProfile({ id: x.id })}>{x.name}</button></td><td>{x.district || 'n/a'}</td><td><span class="rv"><span>{money(x.revenue)}</span><i style="width:{x.revenue / hi * 100}%;background:var(--mid)"></i></span></td><td class="r">{money(x.profit)}</td></tr>{/each}</tbody></table>
+            {#each data.peers.close as x (x.id)}<tr><td><button class="link" onpointerenter={() => rest(x.id)} onpointerleave={() => rest()} onclick={() => openProfile({ id: x.id })}>{x.name}</button></td><td>{x.district || 'n/a'}</td><td><span class="rv"><span>{money(x.revenue)}</span><i style="width:{x.revenue / hi * 100}%;background:var(--mid)"></i></span></td><td class="r">{money(x.profit)}</td></tr>{/each}</tbody></table>
         {:else}<p class="mut">{data.peers ? 'No peers with revenue on record.' : 'No sector is on record for this company, so peers can’t be worked out.'}</p>{/if}</section>{/if}
 
       {#if fund}<section class="box" id="p-funding"><div class="hd"><h3>Funding</h3>{#if fund.about?.equity_cr != null}<span><b>{crore(fund.about.equity_cr)}</b> equity raised</span>{/if}{#if fund.about?.stage}<span>Stage <b>{fund.about.stage}</b></span>{/if}{#if fund.about?.valuation_cr != null}<span>Valued at <b>{crore(fund.about.valuation_cr)}</b></span>{/if}</div>

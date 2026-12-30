@@ -7,7 +7,7 @@
 
 <script>
   import { untrack } from 'svelte'
-  import { api } from '../lib/api.js'
+  import { page as fetchPage } from '../lib/api.js'
   import { app, toast } from '../lib/state.svelte.js'
   import { num, short } from '../lib/format.js'
   import Facet from '../parts/Facet.svelte'
@@ -22,7 +22,7 @@
   const saved = () => { try { return localStorage.getItem('cbci-ipo-charts') !== 'off' } catch { return true } }
   let charts = $state(saved())
   function flipCharts() { charts = !charts; try { localStorage.setItem('cbci-ipo-charts', charts ? 'on' : 'off') } catch {} }
-  $effect(() => { app.rev; api('/listings').then(r => { rows = r.map(x => ({ ...x, year: x.listed_on?.slice(0, 4) ?? null, exchange: x.exchange?.trim() || null })); loaded = true }).catch(e => toast(e.message)) })
+  $effect(() => { app.rev; fetchPage('/listings', r => { rows = r.map(x => ({ ...x, year: x.listed_on?.slice(0, 4) ?? null, exchange: x.exchange?.trim() || null })); loaded = true }).catch(e => toast(e.message)) })
 
   const lim = v => v.trim() === '' || isNaN(+v) ? null : +v
   const inRange = (v, lo, hi) => (lo === null && hi === null) || (v !== null && (lo === null || v >= lo) && (hi === null || v <= hi))

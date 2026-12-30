@@ -2,6 +2,15 @@
 
 Newest changes are at the top. "Admin" means only people with the Admin role see it.
 
+## 16. Faster, and it shows when you are waiting
+- **Fewer trips to the database.** Each page asks for everything in one or two questions, where it used to ask 8 to 18, one after another. Saving takes the same few trips however many boxes changed.
+- **Pages you have seen open at once** and are checked quietly for changes. They are kept in memory only, and dropped at sign-out and after your own changes.
+- **Pointing at a company** starts fetching its page.
+- **While you wait:** a moving bar along the top, grey shapes on a new page, the company's name straight away, and a spinner on the button you pressed. None of it shows for very short waits.
+- An online database closes lines nobody has used for a while. The app now gets a new one by itself, so the first person of the day doesn't see an error or a long wait.
+- The server remembers who is signed in for 30 seconds. A change made under People still works at once.
+- `tests/test_speed.py` counts the trips and checks that fast pages never show old data.
+
 ## 15. The year of the figures
 - **Year of figures** on the Edit and Add company forms, next to revenue, profit and EBITDA.
 - If you change a figure but not the year, the app asks before saving. If you change the year but some figures are still the old year's, it asks about those too.

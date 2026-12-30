@@ -1,5 +1,5 @@
 // The company list lives here, outside Svelte's reactivity, so 76k rows stay cheap.
-import { api } from './api.js'
+import { api, outdated } from './api.js'
 export let D = null
 export let lower = [], rowOf = new Map()
 const orders = new Map()
@@ -43,8 +43,13 @@ export async function load() {
 const code = (col, v) => { let j = D[col].d.indexOf(v); if (j < 0) j = D[col].d.push(v) - 1; return j }
 
 export async function sync() {
+  const changed = await catchUp()
+  if (changed) outdated()
+  return changed
+}
+async function catchUp() {
   if (!D) return false
-  const c = await api(`/changes?since=${D.version}&dataset=${encodeURIComponent(D.dataset)}`)
+  const c = await api(`/changes?since=${D.version}&dataset=${encodeURIComponent(D.dataset)}`, 'GET', undefined, false, true)
   if (c.reset) { await idb('readwrite', s => s.clear()); D = await api('/snapshot'); index(); save(); return 'reset' }
   // a removed company leaves a gap in every column, so the list is fetched again; it happens rarely
   if (c.removed?.some(id => rowOf.has(id))) { D = await api('/snapshot'); index(); save(); return true }

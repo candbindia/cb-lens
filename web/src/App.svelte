@@ -1,6 +1,6 @@
 <script>
   import { onMount } from 'svelte'
-  import { api, signedIn, signOut, canChangePassword } from './lib/api.js'
+  import { api, warm, signedIn, signOut, canChangePassword } from './lib/api.js'
   import { load, sync, forget } from './lib/store.js'
   import { app, go, back, resetTrail, toast, openIpo, openAdmin } from './lib/state.svelte.js'
   import Login from './views/Login.svelte'
@@ -14,6 +14,7 @@
   import Search from './parts/Search.svelte'
   import Skeleton from './parts/Skeleton.svelte'
   import ChangePassword from './parts/ChangePassword.svelte'
+  import { wait } from './lib/wait.svelte.js'
   import Status from './parts/Status.svelte'
   import { D } from './lib/store.js'
   import { num } from './lib/format.js'
@@ -27,8 +28,7 @@
   async function start() {
     error = ''
     try {
-      app.me = await api('/me')
-      await load()
+      await Promise.all([api('/me').then(me => app.me = me), load()])
       app.rev++; ready = true; authed = true; link = 'live'; ownPassword = await canChangePassword()
     } catch (e) {
       if (e.status === 401 || e.status === 403) { if (e.status === 403) toast(e.message); signOut(); await forget(); authed = false }
@@ -65,6 +65,7 @@
     ipo: 'M3 17l6-6 4 4 8-9M15 6h6v6', admin: 'M4 7h10M18 7h2M4 17h2M10 17h10M18 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0M10 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0', more: 'M4 7h16M4 12h16M4 17h16' }
   Object.assign(ICON, { insights: 'M3 21h18M6 21v-8M11 21V5M16 21v-11M21 21V8', pipeline: 'M3 5h18l-7 8v6l-4 2v-8z', listed: ICON.ipo, view: 'M6 3h12v18l-6-5-6 5z', thin: 'M4 4h16v16H4zM10 4v16M17 9l-3 3 3 3', wide: 'M4 4h16v16H4zM10 4v16M14 9l3 3-3 3' })
   // a company page belongs to the list it is found in
+  const AHEAD = { pipeline: '/ipo', listed: '/listings', admin: '/admin' }
   let on = $derived(app.view === 'ipo' ? app.ipoTab : { company: 'companies', compare: 'companies' }[app.view] || app.view)
   // on a phone, Listed IPOs and Admin live under More
   let lit = $derived(room <= 800 && ['listed', 'admin'].includes(on) ? 'more' : on)
@@ -74,11 +75,12 @@
 {#snippet icon(id)}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={ICON[id]}></path></svg>{/snippet}
 {#snippet fold()}<button class="fold" aria-label={wide ? 'Close sidebar' : 'Open sidebar'} title={wide ? 'Close sidebar' : 'Open sidebar'} onclick={flip}>{@render icon(wide ? 'thin' : 'wide')}</button>{/snippet}
 {#snippet item(id, label, count, open)}
-  <button class={id} class:on={lit === id} aria-current={lit === id ? 'page' : undefined} onclick={open}>{@render icon(id)}<span>{label}</span>
+  <button class={id} onpointerenter={() => AHEAD[id] && warm(AHEAD[id])} class:on={lit === id} aria-current={lit === id ? 'page' : undefined} onclick={open}>{@render icon(id)}<span>{label}</span>
     {#if wide && count}<small>{count}</small>{/if}{#if id === 'admin' && app.me.conflicts}<em title="Differences to review">{app.me.conflicts}</em>{/if}</button>
 {/snippet}
 <svelte:window bind:innerWidth={room} />
 
+{#if wait.on}<div class="wait" aria-hidden="true"><i></i></div>{/if}
 {#if !authed}
   <Login onsignin={start} />
 {:else if !ready}
@@ -155,6 +157,11 @@
   .pop{position:absolute;right:0;top:calc(100% + 8px);z-index:30;display:grid;background:var(--card);border-radius:6px;box-shadow:var(--shadow);padding:6px 0;min-width:230px;max-width:80vw}
   .who{display:grid;padding:8px 16px 11px;border-bottom:1px solid var(--line);margin-bottom:6px;overflow-wrap:anywhere}.pop button{text-align:left;padding:9px 16px}.pop button:hover{background:var(--panel)}.out:not(:nth-child(2)){border-top:1px solid var(--line);margin-top:6px}
   main{flex:1;min-height:0;overflow:hidden auto}
+  main > :global(*){animation:fade-in .16s ease-out}
+  .wait{position:fixed;inset:0 0 auto;height:3px;z-index:70;overflow:hidden;background:#C6D6EE}
+  .wait i{position:absolute;inset:0;width:40%;background:var(--acc);animation:along 1.1s cubic-bezier(.45,.05,.55,.95) infinite}
+  @keyframes along{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+  @media (prefers-reduced-motion:reduce){main > :global(*){animation:none}.wait i{width:100%;animation:none}}
   main.fill{display:flex;flex-direction:column;overflow:hidden}
   .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--rail);color:#fff;padding:11px 15px;border-radius:4px;z-index:50;width:max-content;max-width:90vw;box-shadow:var(--shadow)}
   @media (max-width:800px){

@@ -1,6 +1,6 @@
 """The compact list the browser filters. Cached and rebuilt only when enough has changed."""
 import datetime as dt, gzip, json, threading
-from .db import tx
+from .db import read
 from . import rules
 
 ENC = ["district", "city", "pin", "entity_type", "status"]
@@ -8,13 +8,21 @@ TAGS = ["sectors", "subsectors"]
 NUMS = ["cap", "revenue", "profit", "ebitda", "equity"]
 SELECT = """select id,cin,name,inc,district,city,pin,entity_type,status,listed,sectors,subsectors,cap,revenue,profit,ebitda,equity,
                    fin_date,custom,version from cbci.company"""
+# small pieces most pages need, written so they can ride along inside a bigger question
+THRESHOLDS = "(select value from cbci.setting where key='thresholds')"
+DATASET = "(select value from cbci.setting where key='dataset_id')"
+COLUMNS = """(select coalesce(json_agg(json_build_object('key',key,'label',label,'type',type,'options',options) order by id),'[]')
+              from cbci.custom_column where not deleted)"""
 _lock = threading.Lock()
 _snap = None
 
 
+def with_defaults(t):
+    return {**rules.DEFAULTS, **(t or {})}
+
+
 def thresholds(c):
-    r = c.execute("select value from cbci.setting where key='thresholds'").fetchone()
-    return {**rules.DEFAULTS, **(r["value"] if r else {})}
+    return with_defaults(c.execute(f"select {THRESHOLDS} t").fetchone()["t"])
 
 
 def columns(c):
@@ -39,11 +47,8 @@ def rough_screen(r, t, today):
     return ""
 
 
-def verdicts(c, ids=None):
-    t = thresholds(c)
-    q = "select company_id,fin,entered from cbci.codissia where company_id is not null"
-    rows = c.execute(q + (" and company_id = any(%s)" if ids is not None else "") + " order by id desc",
-                     (ids,) if ids is not None else ()).fetchall()
+def verdicts(c, t):
+    rows = c.execute("select company_id,fin,entered from cbci.codissia where company_id is not null order by id desc").fetchall()
     return {r["company_id"]: rules.evaluate(r["fin"], r["entered"], t=t) for r in rows}
 
 
@@ -55,18 +60,26 @@ def shape(r, verdict, t, today, note_keys):
             "v": r["version"], "custom": {k: v for k, v in r["custom"].items() if k not in note_keys}}
 
 
+def notes_of(cols):
+    return {x["key"] for x in cols if x["type"] == "notes"}
+
+
 def rows_for(c, where, args):
-    rows = c.execute(f"{SELECT} {where}", args).fetchall()
-    t, today = thresholds(c), dt.date.today()
-    notes = {x["key"] for x in columns(c) if x["type"] == "notes"}
-    ver = verdicts(c, [r["id"] for r in rows] if len(rows) < 5000 else None)
-    return [shape(r, ver.get(r["id"]), t, today, notes) for r in rows]
+    """The companies that changed, shaped for the list. Everything comes in one trip."""
+    rows = c.execute(f"""select m.*, k.fin, k.entered, {THRESHOLDS} t, {COLUMNS} cols from ({SELECT} {where}) m
+                         left join lateral (select fin, entered from cbci.codissia where company_id=m.id order by id limit 1) k on true""", args).fetchall()
+    if not rows:
+        return []
+    t, today, notes = with_defaults(rows[0]["t"]), dt.date.today(), notes_of(rows[0]["cols"])
+    return [shape(r, rules.evaluate(r["fin"], r["entered"], t=t) if r["fin"] is not None else None, t, today, notes) for r in rows]
 
 
 def _build(c):
     version = c.execute("select coalesce(max(version),0) v from cbci.company").fetchone()["v"]
-    rows = rows_for(c, "order by id", ())
-    out = {"version": version, "dataset": dataset_id(c), "columns": columns(c), "n": len(rows)}
+    t, cols, today = thresholds(c), columns(c), dt.date.today()
+    ver, notes = verdicts(c, t), notes_of(cols)
+    rows = [shape(r, ver.get(r["id"]), t, today, notes) for r in c.execute(f"{SELECT} order by id")]
+    out = {"version": version, "dataset": dataset_id(c), "columns": cols, "n": len(rows)}
     for k in ["id", "cin", "name", "inc", "v"] + NUMS:
         out[k] = [r[k] for r in rows]
     for k in ENC + ["screen", "ipo"]:
@@ -87,10 +100,10 @@ def _build(c):
 
 def snapshot():
     global _snap
-    with _lock, tx() as c:
-        stale = (_snap is None or _snap["dataset"] != dataset_id(c) or _snap["columns"] != json.dumps(columns(c))
-                 or c.execute("select count(*) n from cbci.company where version > %s", (_snap["version"],)).fetchone()["n"] > 500)
-        if stale:
+    with _lock, read() as c:
+        now = _snap and c.execute(f"""select {DATASET} dataset, {COLUMNS} columns,
+                                      (select count(*) from cbci.company where version > %s) n""", (_snap["version"],)).fetchone()
+        if not now or _snap["dataset"] != (now["dataset"] or "") or _snap["columns"] != json.dumps(now["columns"]) or now["n"] > 500:
             _snap = _build(c)
         return _snap
 

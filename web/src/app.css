@@ -32,6 +32,12 @@ h3{font-size:17px;line-height:1.3;font-weight:600;margin:0 0 8px}
 .btn.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}.btn.primary:hover:not(:disabled){background:var(--strong);border-color:var(--strong);color:#fff}
 .btn.danger{color:var(--bad-ink)}.btn.danger:hover:not(:disabled){border-color:var(--bad-ink);color:var(--bad-ink)}
 .btn:disabled{opacity:.5;cursor:default}
+/* a button whose work is still going on: its words make way for a spinner once the wait is long enough to notice, and its size stays the same */
+button[aria-busy=true]{pointer-events:none}button[aria-busy=true]:not(.btn){opacity:.6}
+.btn[aria-busy=true]{--spin:var(--acc);position:relative;opacity:1;animation:words-out 0s .15s forwards}.btn.primary[aria-busy=true]{--spin:#fff}
+.btn[aria-busy=true]::after{content:"";position:absolute;inset:0;margin:auto;width:15px;height:15px;box-sizing:border-box;border-radius:50%;border:2px solid var(--spin);border-right-color:transparent;animation:round .7s linear infinite,fade-in .15s .15s backwards}
+@keyframes words-out{to{color:transparent}}@keyframes round{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.btn[aria-busy=true]{animation:none;opacity:.6}.btn[aria-busy=true]::after{content:none}}
 /* one choice out of a few: a single control, not a row of buttons */
 .seg{display:inline-flex;background:#E9EDF1;border-radius:4px;padding:3px}
 .seg button{padding:4px 12px;border-radius:3px;font-weight:500}

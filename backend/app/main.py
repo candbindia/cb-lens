@@ -1,26 +1,47 @@
 from contextlib import asynccontextmanager
-import datetime as dt, io, os, re
+import datetime as dt, io, os, re, threading
 from pathlib import Path
 from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.routing import APIRoute
 from fastapi.staticfiles import StaticFiles
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 from psycopg.types.json import Jsonb
 from . import auth, compare, data, rules, upload
 import load
-from .db import tx, next_version
+from .db import cut_off, read, tx, next_version
 
 @asynccontextmanager
 async def upgrade(_):
     # a database made by an earlier version gets the new columns before the first request
     with tx() as c:
         c.execute((Path(__file__).parents[1] / "schema.sql").read_text(encoding="utf-8"))
+    # the first person of the day shouldn't wait for the list to be put together
+    threading.Thread(target=data.snapshot, daemon=True).start()
     yield
 
 
 app = FastAPI(lifespan=upgrade, title="C&B Lens", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+class AskAgain(APIRoute):
+    """An online database closes a line nobody has used for a while. A lookup that meets a closed one is simply asked again."""
+    def get_route_handler(self):
+        handle = super().get_route_handler()
+
+        async def handler(request):
+            try:
+                return await handle(request)
+            except Exception as e:
+                if request.method != "GET" or not cut_off(e):
+                    raise
+                return await handle(request)
+        return handler
+
+
+app.router.route_class = AskAgain
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 TEXT = ["name", "district", "city", "pin", "address", "emails", "status", "entity_type", "website"]
@@ -43,6 +64,9 @@ async def headers(request, call_next):
         r.headers["Strict-Transport-Security"] = "max-age=31536000"
     if request.url.path.startswith("/api/"):
         r.headers["Cache-Control"] = "no-store"
+    elif r.status_code < 400:
+        # a built file's name changes whenever its content does, so browsers may keep it; the page itself is always checked
+        r.headers["Cache-Control"] = "public, max-age=31536000, immutable" if request.url.path.startswith("/assets/") else "no-cache"
     return r
 
 
@@ -65,12 +89,11 @@ def login(body: dict = Body(...)):
 
 @app.get("/api/me")
 def me(u=Depends(auth.user)):
-    with tx() as c:
-        return {**u, "thresholds": data.thresholds(c),
-                "conflicts": c.execute("select count(*) n from cbci.conflict").fetchone()["n"],
-                "pipeline": c.execute("select count(*) n from cbci.codissia").fetchone()["n"],
-                "listed": c.execute("select count(*) n from cbci.ipo_listing").fetchone()["n"],
-                "uploaded": c.execute("select max(at) at from cbci.upload where undone_at is null").fetchone()["at"]}
+    with read() as c:
+        x = c.execute(f"""select {data.THRESHOLDS} thresholds, (select count(*) from cbci.conflict) conflicts,
+                                 (select count(*) from cbci.codissia) pipeline, (select count(*) from cbci.ipo_listing) listed,
+                                 (select max(at) from cbci.upload where undone_at is null) uploaded""").fetchone()
+    return {**u, **x, "thresholds": data.with_defaults(x["thresholds"])}
 
 
 @app.get("/api/snapshot")
@@ -81,16 +104,15 @@ def snapshot(u=Depends(auth.user)):
 
 @app.get("/api/changes")
 def changes(since: int, dataset: str, u=Depends(auth.user)):
-    with tx() as c:
-        if dataset != data.dataset_id(c):
+    # every open screen asks this every few seconds, and the answer is nearly always "nothing", so that costs one trip
+    with read() as c:
+        x = c.execute(f"""select {data.DATASET} dataset, {data.COLUMNS} columns, (select count(*) from cbci.company where version > %(v)s) n,
+                                 (select coalesce(json_agg(json_build_object('id',company_id,'v',version)),'[]') from cbci.removed where version > %(v)s) gone""",
+                      {"v": since}).fetchone()
+        if dataset != (x["dataset"] or "") or x["n"] > 3000:
             return {"reset": True}
-        n = c.execute("select count(*) n from cbci.company where version > %s", (since,)).fetchone()["n"]
-        if n > 3000:
-            return {"reset": True}
-        cols = data.columns(c)
-        rows = data.rows_for(c, "where version > %s", (since,)) if n else []
-        gone = c.execute("select company_id id, version v from cbci.removed where version > %s", (since,)).fetchall()
-        return {"version": max([since] + [r["v"] for r in rows + gone]), "rows": rows, "columns": cols, "removed": [r["id"] for r in gone]}
+        rows = data.rows_for(c, "where version > %s", (since,)) if x["n"] else []
+        return {"version": max([since] + [r["v"] for r in rows + x["gone"]]), "rows": rows, "columns": x["columns"], "removed": [r["id"] for r in x["gone"]]}
 
 
 # ---------- company profile ----------
@@ -99,9 +121,9 @@ def company_or_404(c, cid, lock=False):
     return r or bad("Company not found", 404)
 
 
-def codissia_view(c, row, company=None):
+def codissia_view(row, t, company=None):
     cap = company["cap"] / 1e7 if company and company["cap"] is not None else None
-    return {**row, **rules.evaluate(row["fin"], row["entered"], cap, data.thresholds(c)), "ratios": rules.ratios(row["fin"])}
+    return {**row, **rules.evaluate(row["fin"], row["entered"], cap, t), "ratios": rules.ratios(row["fin"])}
 
 
 # tags the source data often attaches to ordinary businesses; only used for peers if nothing else exists
@@ -114,57 +136,68 @@ def peers(c, r, basis=None):
         return None
     col = "subsectors" if r["subsectors"] else "sectors"
     tag = basis if basis in options else next((t for t in options if t not in WEAK_TAGS), options[0])
-    base = f"from cbci.company where {col} @> array[%s] and status='Active'"
     rev = r["revenue"] if r["revenue"] and r["revenue"] > 0 else None
-    close = c.execute(
-        f"select id,name,district,revenue,profit,ebitda {base} and id<>%s and revenue>0 order by "
-        + ("abs(ln(revenue)-ln(%s)) + case when district=%s then 0 else 0.7 end limit 8" if rev else "revenue desc limit 8"),
-        (tag, r["id"], rev, r["district"]) if rev else (tag, r["id"])).fetchall()
-    stats = c.execute(f"""select count(*) companies,
+    mine = {"Revenue": rev, "Net profit": r["profit"], "Profit margin": r["profit"] / rev if rev and r["profit"] is not None else None}
+    exprs = {"Revenue": "revenue", "Net profit": "profit", "Profit margin": "case when revenue>0 then profit/revenue end"}
+    known = [k for k in mine if mine[k] is not None]
+    # how many others have the figure, and how many this company beats
+    ranks = "".join(f""", count(*) filter (where other and {exprs[k]} is not null) of{i},
+        count(*) filter (where other and {exprs[k]} < %(m{i})s) below{i}""" for i, k in enumerate(known))
+    near = "abs(ln(revenue)-ln(%(rev)s)) + case when district=%(district)s then 0 else 0.7 end" if rev else "revenue desc"
+    x = c.execute(f"""with base as materialized (select id,name,district,revenue,profit,ebitda,inc, revenue>0 and id<>%(id)s other
+                                                 from cbci.company where {col} @> array[%(tag)s] and status='Active'),
+                           close as (select *, row_number() over (order by {near}) spot from (select * from base where other) o order by spot limit 8)
+        select count(*) companies,
         count(*) filter (where inc >= current_date - interval '3 years') new3,
         count(*) filter (where inc < current_date - interval '3 years' and inc >= current_date - interval '6 years') prev3,
         count(*) filter (where revenue>0 and profit is not null) with_fin,
         count(*) filter (where revenue>0 and profit>0) profitable,
-        percentile_cont(0.5) within group (order by profit/revenue) filter (where revenue>0 and profit is not null) median_margin
-        {base}""", (tag,)).fetchone()
-    mine = {"Revenue": rev, "Net profit": r["profit"], "Profit margin": r["profit"] / rev if rev and r["profit"] is not None else None}
-    exprs = {"Revenue": "revenue", "Net profit": "profit", "Profit margin": "profit/revenue"}
-    rank = []
-    for label, val in mine.items():
-        if val is None:
-            continue
-        x = c.execute(f"select count(*) n, count(*) filter (where {exprs[label]} < %s) below {base} and id<>%s and revenue>0 "
-                      f"and {exprs[label]} is not null", (val, tag, r["id"])).fetchone()
-        if x["n"]:
-            rank.append({"metric": label, "beats": x["below"] / x["n"], "of": x["n"]})
+        percentile_cont(0.5) within group (order by {exprs["Profit margin"]}) filter (where revenue>0 and profit is not null) median_margin,
+        (select coalesce(json_agg(json_build_object('id',id,'name',name,'district',district,'revenue',revenue,'profit',profit,'ebitda',ebitda)
+                                  order by spot),'[]') from close) close{ranks} from base""",
+                  {"id": r["id"], "tag": tag, "rev": rev, "district": r["district"], **{f"m{i}": mine[k] for i, k in enumerate(known)}}).fetchone()
+    close = x.pop("close")
+    got = [(k, x.pop(f"of{i}"), x.pop(f"below{i}")) for i, k in enumerate(known)]
+    rank = [{"metric": k, "beats": below / of, "of": of} for k, of, below in got if of]
+    stats = x
     return {"basis": tag, "options": options, "close": close, "stats": stats, "rank": rank}
 
 
 @app.get("/api/companies/{cid}/compare")
 def compare_company(cid: int, by: str | None = None, tag: str | None = None, district: bool = False, similar: bool = False,
                     u=Depends(auth.user)):
-    with tx() as c:
+    with read() as c:
         return compare.build(c, company_or_404(c, cid), by, tag, district, similar)
 
 
 @app.get("/api/companies/{cid}/versus/{other}")
 def versus_company(cid: int, other: int, u=Depends(auth.user)):
-    with tx() as c:
-        out = compare.versus(company_or_404(c, cid), company_or_404(c, other))
-        t = data.thresholds(c)
-        for side in (out["mine"], out["other"]):
-            k = c.execute("select fin,entered from cbci.codissia where company_id=%s order by entered desc, id limit 1", (side["id"],)).fetchone()
-            side["ipo"] = screened(k, side["cap"], t) if k else None
-        return out
+    with read() as c:
+        rows = {r["id"]: r for r in c.execute(f"""select m.*, k.fin, k.entered, {data.THRESHOLDS} t from cbci.company m
+            left join lateral (select fin, entered from cbci.codissia where company_id=m.id order by entered desc, id limit 1) k on true
+            where m.id = any(%s)""", ([cid, other],))}
+    a, b = (rows.get(i) or bad("Company not found", 404) for i in (cid, other))
+    out = compare.versus(a, b)
+    for side, r in ((out["mine"], a), (out["other"], b)):
+        side["ipo"] = screened(r, r["cap"], data.with_defaults(r["t"])) if r["fin"] is not None else None
+    return out
 
 
 @app.get("/api/companies/{cid}")
 def company(cid: int, basis: str | None = None, u=Depends(auth.user)):
-    with tx() as c:
-        r = company_or_404(c, cid)
-        cod = c.execute("select * from cbci.codissia where company_id=%s order by id", (cid,)).fetchall()
-        hist = c.execute("select * from cbci.history where company_id=%s or codissia_id = any(%s) order by id desc limit 100",
-                         (cid, [x["id"] for x in cod])).fetchall()
+    # everything about the company in one question; only its peers need a second
+    with read() as c:
+        r = c.execute(f"""select m.*, {data.THRESHOLDS} _t,
+            (select coalesce(json_agg(k order by k.id),'[]') from cbci.codissia k where company_id=m.id) _cod,
+            (select coalesce(json_agg(h order by h.id desc),'[]') from (select * from cbci.history where company_id=m.id
+                or codissia_id = any(array(select id from cbci.codissia where company_id=m.id)) order by id desc limit 100) h) _hist,
+            (select row_to_json(f) from (select stage, description, founders, equity_cr, valuation_cr, tracxn_url from cbci.funded_company
+                where company_id=m.id order by id limit 1) f) _about,
+            (select coalesce(json_agg(json_build_object('on_date',on_date,'round',round,'equity',equity,'amount_cr',amount_cr,'investors',investors,
+                'post_money_cr',post_money_cr,'source_link',source_link) order by on_date desc nulls last, id),'[]')
+                from cbci.funding_round where company_id=m.id) _rounds
+            from cbci.company m where id=%s""", (cid,)).fetchone() or bad("Company not found", 404)
+        t, cod, hist, funded, rounds = data.with_defaults(r.pop("_t")), r.pop("_cod"), r.pop("_hist"), r.pop("_about"), r.pop("_rounds")
         flags = []
         if r["profit"] is not None and r["profit"] < 0:
             flags.append("Loss in the latest year on record")
@@ -180,13 +213,9 @@ def company(cid: int, basis: str | None = None, u=Depends(auth.user)):
             flags.append("The year of these figures is not on record")
         elif r["fin_date"] < dt.date(dt.date.today().year - 2, 3, 31):
             flags.append(f"Financials are old (as on {r['fin_date']:%b %Y})")
-        funded = c.execute("""select stage, description, founders, equity_cr, valuation_cr, tracxn_url from cbci.funded_company
-                              where company_id=%s order by id limit 1""", (cid,)).fetchone()
-        rounds = c.execute("""select on_date, round, equity, amount_cr, investors, post_money_cr, source_link from cbci.funding_round
-                              where company_id=%s order by on_date desc nulls last, id""", (cid,)).fetchall()
         return {"funding": {"about": funded, "rounds": rounds} if funded or rounds else None,
-                "company": r, "codissia": [codissia_view(c, x, r) for x in cod], "history": hist, "flags": flags,
-                "peers": peers(c, r, basis), "screen": data.rough_screen(r, data.thresholds(c), dt.date.today())}
+                "company": r, "codissia": [codissia_view(x, t, r) for x in cod], "history": hist, "flags": flags,
+                "peers": peers(c, r, basis), "screen": data.rough_screen(r, t, dt.date.today())}
 
 
 # ---------- editing ----------
@@ -233,36 +262,40 @@ def plain(v):
     return v.isoformat() if isinstance(v, dt.date) else v
 
 
-def keep_together(c, cid):
-    """Revenue, profit, EBITDA and their year describe one year. Once the team sets one, a later file can't change only the others."""
-    c.execute("update cbci.company set overrides=array(select distinct unnest(overrides || %s::text[])) where id=%s", (list(load.FIGURES), cid))
+# goes at the end of a statement that starts "with done as (update ...)", so a change and its record are saved in one trip
+RECORD = """insert into cbci.history(company_id,codissia_id,field,old,new,user_email)
+            select %(cid)s, %(cod)s, x->>'field', x->'old', x->'new', %(email)s from jsonb_array_elements(%(log)s) with ordinality a(x,n) order by n"""
 
 
-def apply(c, cid, field, value, email, version):
-    """Write one field on a locked row and record it."""
-    r = company_or_404(c, cid)
-    if field.startswith("custom."):
-        key = field[7:]
-        col = c.execute("select * from cbci.custom_column where key=%s and not deleted", (key,)).fetchone() or bad("No such column")
-        value = clean(field, value, col)
-        old = r["custom"].get(key)
-        if old == value:
-            return False
-        custom = {**r["custom"], key: value}
-        if value is None:
-            del custom[key]
-        c.execute("update cbci.company set custom=%s, version=%s, updated_at=now() where id=%s", (Jsonb(custom), version, cid))
-    else:
-        if field not in TEXT + NUMBER + LISTS + DATED:
+def save_fields(c, r, edits, email, version):
+    """Write the changed fields of a locked row and record each one, all in one trip."""
+    keys = [f[7:] for f in edits if f.startswith("custom.")]
+    cols = {x["key"]: x for x in c.execute("select * from cbci.custom_column where key = any(%s) and not deleted", (keys,))} if keys else {}
+    custom, put, log = dict(r["custom"]), {}, []
+    for field, value in edits.items():
+        if field.startswith("custom."):
+            key = field[7:]
+            col = cols.get(key) or bad("No such column")
+            value, old = clean(field, value, col), custom.get(key)
+            custom[key] = value
+            if value is None:
+                del custom[key]
+        elif field in TEXT + NUMBER + LISTS + DATED:
+            value, old = clean(field, value), plain(r[field])
+            if old != value:
+                put[field] = value
+        else:
             bad("This field cannot be edited")
-        value, old = clean(field, value), plain(r[field])
-        if old == value:
-            return False
-        c.execute(f'update cbci.company set "{field}"=%s, overrides=array(select distinct unnest(overrides || %s::text)), '
-                  "version=%s, updated_at=now() where id=%s", (value, field, version, cid))
-    c.execute("insert into cbci.history(company_id,field,old,new,user_email) values(%s,%s,%s,%s,%s)",
-              (cid, field, Jsonb(old), Jsonb(value), email))
-    return True
+        if old != value:
+            log.append({"field": field, "old": old, "new": value})
+    if not log:
+        return
+    # Revenue, profit, EBITDA and their year describe one year. Once the team sets one, a later file can't change only the others.
+    held = sorted({*r["overrides"], *put, *(load.FIGURES if set(put) & set(load.FIGURES) else ())})
+    c.execute("with done as (update cbci.company set custom=%(custom)s, overrides=%(held)s::text[], version=%(v)s, updated_at=now()"
+              + "".join(f', "{f}"=%(new_{f})s' for f in put) + " where id=%(cid)s) " + RECORD,
+              {"custom": Jsonb(custom), "held": held, "v": version, "cid": r["id"], "cod": None, "email": email, "log": Jsonb(log),
+               **{f"new_{f}": v for f, v in put.items()}})
 
 
 @app.patch("/api/companies/{cid}")
@@ -275,10 +308,8 @@ def edit(cid: int, body: dict = Body(...), u=Depends(auth.user)):
         r = company_or_404(c, cid, lock=True)
         if body.get("version") != r["version"]:
             bad("Someone else changed this company while you were editing. It has been reloaded; check and save again.", 409)
-        done = [f for f, val in edits.items() if apply(c, cid, f, val, u["email"], v)]
-        if set(done) & set(load.FIGURES):
-            keep_together(c, cid)
-        return {"row": data.rows_for(c, "where id=%s", (cid,))[0]}
+        save_fields(c, r, edits, u["email"], v)
+    return {"ok": True}
 
 
 THIS_YEAR = lambda: dt.date.today().year
@@ -345,34 +376,33 @@ def remove_company(cid: int, u=Depends(auth.admin)):
     return {"ok": True}
 
 
-def set_fin(c, cod_id, metric, year, value, email, v):
-    row = c.execute("select * from cbci.codissia where id=%s for update", (cod_id,)).fetchone() or bad("Not found", 404)
-    if metric not in rules.METRICS or year not in (0, 1, 2):
-        bad("Unknown figure")
-    value = clean("employees", value)
-    fin = row["fin"]
-    series = (list(fin.get(metric) or []) + [None] * 3)[:3]
-    old, series[year] = series[year], value
-    if old == value:
-        return row
-    fin[metric] = series
-    c.execute("update cbci.codissia set fin=%s, edited=true, entered=true, version=%s where id=%s", (Jsonb(fin), v, cod_id))
-    c.execute("insert into cbci.history(codissia_id,company_id,field,old,new,user_email) values(%s,%s,%s,%s,%s,%s)",
-              (cod_id, row["company_id"], f"fin.{metric}.{year}", Jsonb(old), Jsonb(value), email))
-    if row["company_id"]:
-        c.execute("update cbci.company set version=%s where id=%s", (v, row["company_id"]))
-    return row
+def set_fin(c, row, many, email, v):
+    """Write one or more three-year figures on a locked row and record each one, all in one trip."""
+    fin, log = dict(row["fin"]), []
+    for x in many:
+        metric, year = x.get("metric"), x.get("year")
+        if metric not in rules.METRICS or year not in (0, 1, 2):
+            bad("Unknown figure")
+        value = clean("employees", x.get("value"))
+        series = (list(fin.get(metric) or []) + [None] * 3)[:3]
+        old, series[year] = series[year], value
+        if old != value:
+            fin[metric] = series
+            log.append({"field": f"fin.{metric}.{year}", "old": old, "new": value})
+    if log:
+        c.execute("""with done as (update cbci.codissia set fin=%(fin)s, edited=true, entered=true, version=%(v)s where id=%(cod)s),
+                          seen as (update cbci.company set version=%(v)s where id=%(cid)s) """ + RECORD,
+                  {"fin": Jsonb(fin), "v": v, "cod": row["id"], "cid": row["company_id"], "email": email, "log": Jsonb(log)})
 
 
 @app.patch("/api/codissia/{cod_id}/fin")
 def edit_fin(cod_id: int, body: dict = Body(...), u=Depends(auth.user)):
     with tx() as c:
         v = next_version(c)
-        row = c.execute("select version from cbci.codissia where id=%s for update", (cod_id,)).fetchone() or bad("Not found", 404)
+        row = c.execute("select id, company_id, fin, version from cbci.codissia where id=%s for update", (cod_id,)).fetchone() or bad("Not found", 404)
         if body.get("version") != row["version"]:
             bad("Someone else changed these figures. They have been reloaded; check and save again.", 409)
-        for x in figures(body):
-            set_fin(c, cod_id, x.get("metric"), x.get("year"), x.get("value"), u["email"], v)
+        set_fin(c, row, figures(body), u["email"], v)
     return {"ok": True}
 
 
@@ -399,10 +429,9 @@ def start_figures(cid: int, body: dict = Body(...), u=Depends(auth.user)):
         key = f"{load.norm(r['name'])}#1"
         if c.execute("select 1 from cbci.codissia where key=%s", (key,)).fetchone():
             key = f"company:{cid}"
-        cod = c.execute("insert into cbci.codissia(key,company_id,name,sector,edited,entered,version,source) values(%s,%s,%s,%s,true,true,%s,'team') returning id",
-                        (key, cid, r["name"], (r["sectors"] or [None])[0], v)).fetchone()["id"]
-        for x in many:
-            set_fin(c, cod, x.get("metric"), x.get("year"), x.get("value"), u["email"], v)
+        cod = c.execute("insert into cbci.codissia(key,company_id,name,sector,edited,entered,version,source) values(%s,%s,%s,%s,true,true,%s,'team') returning id, company_id, fin",
+                        (key, cid, r["name"], (r["sectors"] or [None])[0], v)).fetchone()
+        set_fin(c, cod, many, u["email"], v)
         c.execute("update cbci.company set version=%s where id=%s", (v, cid))
     return {"ok": True}
 
@@ -417,16 +446,16 @@ def undo(hid: int, u=Depends(auth.user)):
         later = "The value has changed again since then. Undo the newer change first."
         if h["field"].startswith("fin."):
             _, metric, year = h["field"].split(".")
-            row = c.execute("select fin from cbci.codissia where id=%s", (h["codissia_id"],)).fetchone()
+            row = c.execute("select id, company_id, fin from cbci.codissia where id=%s for update", (h["codissia_id"],)).fetchone()
             if (row["fin"].get(metric) or [None] * 3)[int(year)] != h["new"]:
                 bad(later, 409)
-            set_fin(c, h["codissia_id"], metric, int(year), h["old"], u["email"], v)
+            set_fin(c, row, [{"metric": metric, "year": int(year), "value": h["old"]}], u["email"], v)
         else:
             r = company_or_404(c, h["company_id"], lock=True)
             cur = r["custom"].get(h["field"][7:]) if h["field"].startswith("custom.") else plain(r[h["field"]])
             if cur != h["new"]:
                 bad(later, 409)
-            apply(c, h["company_id"], h["field"], h["old"], u["email"], v)
+            save_fields(c, r, {h["field"]: h["old"]}, u["email"], v)
     return {"ok": True}
 
 
@@ -475,7 +504,7 @@ def delete_column(key: str, u=Depends(auth.admin)):
 # ---------- IPO pipeline ----------
 @app.get("/api/listings")
 def listings(u=Depends(auth.user)):
-    with tx() as c:
+    with read() as c:
         # the file numbers its rows 1..n on each sheet, and rows are stored in file order
         rows = c.execute("""select row_number() over (partition by board order by id) sno, board, name, company_id, listed_on,
                               location, state, sector, subsector, industry, issue_size_cr size, pe, exchange, merchant_banker banker
@@ -493,9 +522,11 @@ def screened(row, cap, t):
 
 
 def pipeline(c):
-    t, out = data.thresholds(c), []
-    for r in c.execute("""select k.*, m.cin, m.cap, m.district, m.custom from cbci.codissia k
-                          left join cbci.company m on m.id=k.company_id order by k.id""").fetchall():
+    out = []
+    rows = c.execute(f"""select k.*, m.cin, m.cap, m.district, m.custom, {data.THRESHOLDS} t from cbci.codissia k
+                          left join cbci.company m on m.id=k.company_id order by k.id""").fetchall()
+    t = data.with_defaults(rows[0]["t"]) if rows else None
+    for r in rows:
         x = rules.ratios(r["fin"])
         years = ((r["fin"].get("revenue") or []) + [None] * 3)[:3]
         out.append({"id": r["id"], "company_id": r["company_id"], "name": r["name"], "cin": r["cin"], "sector": r["sector"],
@@ -508,14 +539,14 @@ def pipeline(c):
 
 @app.get("/api/ipo")
 def ipo(u=Depends(auth.user)):
-    with tx() as c:
+    with read() as c:
         return pipeline(c)
 
 
 @app.post("/api/ipo/export")
 def ipo_export(body: dict = Body(...), u=Depends(auth.user)):
     ids = export_ids(body, u)
-    with tx() as c:
+    with read() as c:
         rows, cols = {r["id"]: r for r in pipeline(c)}, data.columns(c)
     head = ["Company", "CIN", "Sector", "District", "Route", "Status", "Capital"] + [f"Revenue {y} (Cr)" for y in rules.YEARS] + [
         "Revenue growth %", "EBITDA margin %", "Profit margin %", "EBITDA check", "Net worth check", "Assets check", "Capital check"]
@@ -531,10 +562,12 @@ def ipo_export(body: dict = Body(...), u=Depends(auth.user)):
 
 @app.get("/api/codissia/{cod_id}")
 def codissia_one(cod_id: int, u=Depends(auth.user)):
-    with tx() as c:
-        row = c.execute("select * from cbci.codissia where id=%s", (cod_id,)).fetchone() or bad("Not found", 404)
-        hist = c.execute("select * from cbci.history where codissia_id=%s order by id desc limit 50", (cod_id,)).fetchall()
-        return {"codissia": [codissia_view(c, row)], "history": hist}
+    with read() as c:
+        row = c.execute(f"""select k.*, {data.THRESHOLDS} _t, (select coalesce(json_agg(h order by h.id desc),'[]') from
+            (select * from cbci.history where codissia_id=k.id order by id desc limit 50) h) _hist
+            from cbci.codissia k where id=%s""", (cod_id,)).fetchone() or bad("Not found", 404)
+    t, hist = data.with_defaults(row.pop("_t")), row.pop("_hist")
+    return {"codissia": [codissia_view(row, t)], "history": hist}
 
 
 @app.post("/api/codissia/{cod_id}/link")
@@ -585,7 +618,7 @@ def workbook(title, head, rows, filename):
 @app.post("/api/export")
 def export(body: dict = Body(...), u=Depends(auth.user)):
     ids = export_ids(body, u)
-    with tx() as c:
+    with read() as c:
         rows = {r["id"]: r for r in c.execute("select * from cbci.company where id = any(%s)", (ids,))}
         cols = data.columns(c)
     return workbook("Companies", list(EXPORT.values()) + [x["label"] for x in cols],
@@ -595,7 +628,7 @@ def export(body: dict = Body(...), u=Depends(auth.user)):
 # ---------- saved views ----------
 @app.get("/api/views")
 def views(u=Depends(auth.user)):
-    with tx() as c:
+    with read() as c:
         return c.execute("select * from cbci.saved_view where owner=%s or shared order by name", (u["email"],)).fetchall()
 
 
@@ -660,14 +693,16 @@ def upload_history(u=Depends(auth.admin)):
 
 @app.get("/api/admin")
 def admin_page(u=Depends(auth.admin)):
-    with tx() as c:
-        return {"users": c.execute("select email,name,role,can_export,active from cbci.app_user order by email").fetchall(),
-                "conflicts": c.execute("select x.*, m.name, m.cin from cbci.conflict x join cbci.company m on m.id=x.company_id "
-                                       "order by x.id limit 500").fetchall(),
-                "conflict_count": c.execute("select count(*) n from cbci.conflict").fetchone()["n"],
-                "filled": {r["key"]: r["n"] for r in c.execute("select x.key, count(*) n from cbci.company m, jsonb_each_text(m.custom) x "
-                                                               "where m.custom <> '{}' and x.value <> '' group by x.key")},
-                "columns": data.columns(c), "thresholds": data.thresholds(c), "defaults": rules.DEFAULTS}
+    with read() as c:
+        x = c.execute(f"""select (select coalesce(json_agg(json_build_object('email',email,'name',name,'role',role,'can_export',can_export,'active',active)
+                                         order by email),'[]') from cbci.app_user) users,
+            (select coalesce(json_agg(x order by x.id),'[]') from (select x.*, m.name, m.cin from cbci.conflict x
+                join cbci.company m on m.id=x.company_id order by x.id limit 500) x) conflicts,
+            (select count(*) from cbci.conflict) conflict_count,
+            (select coalesce(json_object_agg(key, n),'{{}}') from (select x.key, count(*) n from cbci.company m, jsonb_each_text(m.custom) x
+                where m.custom <> '{{}}' and x.value <> '' group by x.key) f) filled,
+            {data.COLUMNS} columns, {data.THRESHOLDS} thresholds""").fetchone()
+    return {**x, "thresholds": data.with_defaults(x["thresholds"]), "defaults": rules.DEFAULTS}
 
 
 @app.post("/api/admin/users")
@@ -688,6 +723,7 @@ def save_user(body: dict = Body(...), u=Depends(auth.admin)):
             if len(str(body["password"])) < 8:
                 bad("Password needs at least 8 characters")
             c.execute("update cbci.app_user set password_hash=%s where email=%s", (auth.hash_password(str(body["password"])), email))
+    auth.forget_people()
     return {"ok": True}
 
 

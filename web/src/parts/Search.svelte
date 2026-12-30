@@ -1,7 +1,7 @@
 <script>
   // On the company list and Insights, typing filters them. Everywhere else it suggests companies to open.
   import { D, lower } from '../lib/store.js'
-  import { app, go, openProfile } from '../lib/state.svelte.js'
+  import { app, go, openProfile, rest } from '../lib/state.svelte.js'
   import { num } from '../lib/format.js'
   import Mono from './Mono.svelte'
 
@@ -40,7 +40,7 @@
   {#if open && !live && text.trim().length > 1}
     <div class="list fade-in">
       {#each found.rows as r, i (r.id)}
-        <button class:at={i === at} onclick={() => pick(r)}><Mono name={r.name} sector={r.sector} /><span><b>{r.name}</b><small class="mut">{[r.district, r.sector].filter(Boolean).join(', ')}</small></span></button>
+        <button class:at={i === at} onpointerenter={() => rest(r.id)} onpointerleave={() => rest()} onclick={() => pick(r)}><Mono name={r.name} sector={r.sector} /><span><b>{r.name}</b><small class="mut">{[r.district, r.sector].filter(Boolean).join(', ')}</small></span></button>
       {:else}<p class="mut">No company matches “{text.trim()}”.</p>{/each}
       {#if found.total > found.rows.length}<button class="all" class:at={at === found.rows.length} onclick={all}>List all {num(found.total)} matches</button>{/if}
     </div>

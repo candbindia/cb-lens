@@ -21,7 +21,7 @@
     <label>Email <input type="email" bind:value={email} required autocomplete="username"></label>
     <label>Password <input type="password" bind:value={password} required autocomplete="current-password"></label>
     {#if error}<p class="wrong" role="alert">{error}</p>{/if}
-    <button class="btn primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+    <button class="btn primary" disabled={busy} aria-busy={busy || undefined}>{busy ? 'Signing in…' : 'Sign in'}</button>
     <p class="mut">No account? Ask your Admin to add you.</p>
   </form>
 </div>

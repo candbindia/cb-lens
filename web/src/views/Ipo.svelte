@@ -5,9 +5,9 @@
 
 <script>
   import { tick } from 'svelte'
-  import { api } from '../lib/api.js'
+  import { api, page } from '../lib/api.js'
   import { D } from '../lib/store.js'
-  import { app, toast, openProfile, openAdmin } from '../lib/state.svelte.js'
+  import { app, toast, openProfile, rest, openAdmin } from '../lib/state.svelte.js'
   import { num, pct } from '../lib/format.js'
   import { STAGE } from '../lib/look.js'
   import { tip } from '../lib/tip.js'
@@ -15,7 +15,7 @@
 
   let rows = $state.raw([]), loaded = $state(false), wrap = $state()
   // reload when anyone's edit arrives
-  $effect(() => { app.rev; api('/ipo').then(r => { rows = r; if (!loaded) { loaded = true; tick().then(() => { if (kept.top) wrap?.closest('main').scrollTo(0, kept.top); kept.top = 0 }) } }).catch(e => toast(e.message)) })
+  $effect(() => { app.rev; page('/ipo', r => { rows = r; if (!loaded) { loaded = true; tick().then(() => { if (kept.top) wrap?.closest('main').scrollTo(0, kept.top); kept.top = 0 }) } }).catch(e => toast(e.message)) })
   const ROUTES = ['Mainboard – Profitability Route', 'BSE SME', 'NSE Emerge (SME)'], REST = ['Not Eligible', 'Insufficient Data', '']
   const label = v => v ? STAGE[v]?.[0] || v : 'No figures yet'
   let count = $derived(Object.fromEntries([...ROUTES, ...REST].map(v => [v, rows.filter(r => r.verdict === v).length])))
@@ -77,7 +77,7 @@
       {#each team as c (c.key)}<th class="team">{c.label}</th>{/each}</tr></thead>
       <tbody>{#each shown as r (r.id)}
         {@const hi = Math.max(...r.years.map(v => v || 0), 1e-9)}
-        <tr><td class="c-name"><button class="link" onclick={() => open(r)}>{r.name}</button><small class="mut">{r.sector || ''}{!r.company_id ? (r.sector ? ', not linked' : 'Not linked') : ''}</small><small class="mut ph">{note(r)}</small></td>
+        <tr><td class="c-name"><button class="link" onpointerenter={() => rest(r.company_id)} onpointerleave={() => rest()} onclick={() => open(r)}>{r.name}</button><small class="mut">{r.sector || ''}{!r.company_id ? (r.sector ? ', not linked' : 'Not linked') : ''}</small><small class="mut ph">{note(r)}</small></td>
           <td class="c-route"><span class="tag {STAGE[r.verdict]?.[1] || ''}">{label(r.verdict)}</span><b class="ph">{r.revenue === null ? '' : cr(r.revenue)}</b></td>
           {#each CHECKS as [k, l]}{@const m = r.marks?.[k]}<td class="mark">{#if r.marks}<b class="m{m === '?' ? 'q' : m}" aria-label="{l}: {MARK[m][1]}" use:tip={k === 'capital' && r.capital ? `Capital: ${r.capital}` : `${l}: ${MARK[m][1]}`}>{MARK[m][0]}</b>{/if}</td>{/each}
           <td class="c-rev">{#if r.revenue !== null || r.years.some(v => v)}<div class="years" use:tip={['FY24', 'FY25', 'FY26'].map((y, i) => `${y} ${cr(r.years[2 - i])}`).join(', ')}><i style="height:{(r.years[2] || 0) / hi * 26}px"></i><i style="height:{(r.years[1] || 0) / hi * 26}px"></i><i style="height:{(r.years[0] || 0) / hi * 26}px"></i><span>{cr(r.revenue)}</span></div>{:else}<span class="mut">n/a</span>{/if}</td>

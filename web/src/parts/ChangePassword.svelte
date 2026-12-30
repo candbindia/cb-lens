@@ -20,7 +20,7 @@
     <label>New password<input type="password" bind:value={next} required minlength="10" placeholder="10 or more characters" autocomplete="new-password"></label>
     <label>New password again<input type="password" bind:value={again} required autocomplete="new-password"></label>
     {#if error}<p role="alert">{error}</p>{/if}
-    <div class="row"><button class="btn primary" disabled={busy}>{busy ? 'Changing…' : 'Change password'}</button><button type="button" class="btn" onclick={onclose}>Cancel</button></div></form>
+    <div class="row"><button class="btn primary" disabled={busy} aria-busy={busy || undefined}>{busy ? 'Changing…' : 'Change password'}</button><button type="button" class="btn" onclick={onclose}>Cancel</button></div></form>
 </dialog>
 
 <style>
