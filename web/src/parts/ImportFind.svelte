@@ -41,7 +41,7 @@
 {#snippet finder(row)}<div class="finder"><input type="search" placeholder="Type a company name or CIN" aria-label="Find the company" bind:value={q}>
   {#each hits as c (c.id)}{@render choice(c, row)}{:else}{#if q.trim().length > 1}<p class="mut">No company matches.</p>{/if}{/each}</div>{/snippet}
 
-<div class="top"><h1>Find the companies</h1><span class="mut nm">{file.filename}</span><span class="grow"></span><button class="btn" onclick={onback}>‹ Match columns</button><button class="btn" onclick={onclose}>Close this file</button><button class="btn primary" disabled={!r || busy || !(r.counts.have + r.counts.new)} onclick={onnext}>Next: check and save</button></div>
+<div class="top"><h1>Find the companies</h1><span class="mut nm">{file.filename}</span><span class="grow"></span><button class="btn" onclick={onback}>‹ Match columns</button><button class="btn" onclick={onclose}>Close this file</button><button class="btn primary" disabled={!r || busy} onclick={onnext}>Next: where it goes</button></div>
 {#if error}<div class="note bad" role="alert"><p>{error}</p><button class="btn" onclick={() => ask({})}>Try again</button></div>
 {:else if !r}<div class="box"><p role="status">Looking for each company in the app. A long list can take half a minute.</p><Skeleton rows={6} /></div>
 {:else}
@@ -68,7 +68,7 @@
     {#if r.counts[r.group] > r.page}<div class="pages"><span class="mut">{num(r.start + 1)} to {num(r.start + r.entries.length)} of {num(r.counts[r.group])}</span><button class="btn" disabled={busy || !r.start} onclick={() => ask({ group: r.group, start: r.start - r.page })}>‹ Earlier</button><button class="btn" disabled={busy || r.start + r.page >= r.counts[r.group]} onclick={() => ask({ group: r.group, start: r.start + r.page })}>Next ›</button></div>{/if}
     {#if !total}<p class="pad">No companies to show.</p>{/if}
   </section>
-  <p class="mut" role="status">{open ? `${num(open)} still ${open === 1 ? 'needs' : 'need'} you.` : 'Everything is settled.'} {open ? 'You can go on without them, and they are left out.' : ''} Nothing from this file has been saved.</p>
+  <p class="mut" role="status">{open ? `${num(open)} still ${open === 1 ? 'needs' : 'need'} you.` : 'Everything is settled.'} {open ? 'You can go on without them.' : ''} Nothing from this file has been saved.</p>
 {/if}
 
 <style>

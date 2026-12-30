@@ -75,7 +75,7 @@ def rows_for(c, where, args):
 
 
 def _build(c):
-    version = c.execute("select coalesce(max(version),0) v from cbci.company").fetchone()["v"]
+    version = c.execute("select greatest((select max(version) from cbci.company), (select max(version) from cbci.removed), 0) v").fetchone()["v"]
     t, cols, today = thresholds(c), columns(c), dt.date.today()
     ver, notes = verdicts(c, t), notes_of(cols)
     rows = [shape(r, ver.get(r["id"]), t, today, notes) for r in c.execute(f"{SELECT} order by id")]
@@ -102,8 +102,9 @@ def snapshot():
     global _snap
     with _lock, read() as c:
         now = _snap and c.execute(f"""select {DATASET} dataset, {COLUMNS} columns,
-                                      (select count(*) from cbci.company where version > %s) n""", (_snap["version"],)).fetchone()
-        if not now or _snap["dataset"] != (now["dataset"] or "") or _snap["columns"] != json.dumps(now["columns"]) or now["n"] > 500:
+                                      (select count(*) from cbci.company where version > %(v)s) n,
+                                      exists(select 1 from cbci.removed where version > %(v)s) gone""", {"v": _snap["version"]}).fetchone()
+        if not now or _snap["dataset"] != (now["dataset"] or "") or _snap["columns"] != json.dumps(now["columns"]) or now["n"] > 500 or now["gone"]:
             _snap = _build(c)
         return _snap
 

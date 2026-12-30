@@ -28,10 +28,11 @@
   const [main, side] = target.cod ? ['/codissia/' + target.cod] : companyPaths(target.id)
   let turn = 0
   const known = rowOf.get(target.id)   // the list already has the name, so it shows while the rest arrives
+  let saved = false
   async function load() {
     const mine = ++turn, mineOnly = f => d => { if (mine === turn) f(d) }
     if (side) page(side, mineOnly(d => sector = d)).catch(() => {})
-    try { await page(main + (basis ? '?basis=' + encodeURIComponent(basis) : ''), mineOnly(d => { if (editing) merge(d); else take(d) })) } catch (e) { if (mine === turn) error = e.message }
+    try { await page(main + (basis ? '?basis=' + encodeURIComponent(basis) : ''), mineOnly(d => { if (editing && !saved) merge(d); else take(d) })) } catch (e) { if (mine === turn) error = e.message }
   }
   function take(d) {
     const first = !data
@@ -99,7 +100,8 @@
         if (cod) await api(`/codissia/${cod.id}/fin`, 'PATCH', { version: cod.version, figures })
         else await api(`/companies/${c.id}/figures`, 'POST', { figures })
       }
-      editing = false; app.dirty = false; toast('Saved'); await reload(); scrollTo()
+      // the form closes once the new values are here, so the old ones never show again for a moment
+      saved = true; app.dirty = false; await reload().catch(() => {}); editing = saved = false; toast('Saved'); scrollTo()
     } catch (x) {
       if (x.status === 409) { toast('Someone else changed this company while you were editing. Check the note at the top, then save again.'); await load(); scrollTo() }
       else { toast(x.message); if (own.length) await load() }

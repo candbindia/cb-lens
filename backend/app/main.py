@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 from psycopg.types.json import Jsonb
-from . import auth, compare, data, imports, matching, rules, saving, upload
+from . import auth, compare, data, imports, matching, playground, rules, saving, upload
 import load
 from .db import cut_off, read, tx, next_version
 
@@ -92,7 +92,8 @@ def me(u=Depends(auth.user)):
     with read() as c:
         x = c.execute(f"""select {data.THRESHOLDS} thresholds, (select count(*) from cbci.conflict) conflicts,
                                  (select count(*) from cbci.codissia) pipeline, (select count(*) from cbci.ipo_listing) listed,
-                                 (select max(at) from cbci.upload where undone_at is null) uploaded""").fetchone()
+                                 (select max(at) from cbci.upload where undone_at is null) uploaded,
+                                 (select count(*) from cbci.play_list where owner=%s) lists""", (u["email"],)).fetchone()
     return {**u, **x, "thresholds": data.with_defaults(x["thresholds"])}
 
 
@@ -683,6 +684,7 @@ def upload_undo(uid: int, u=Depends(auth.admin)):
 
 
 # ---------- any other list: match its columns ----------
+# everyone can match a list, to keep it in their own Playground. Only an Admin can preview or save it to the main data
 async def whole(request, most, words):
     blob = bytearray()
     async for chunk in request.stream():
@@ -693,19 +695,19 @@ async def whole(request, most, words):
 
 
 @app.get("/api/admin/import/template")
-def import_template(u=Depends(auth.admin)):
+def import_template(u=Depends(auth.user)):
     return workbook("Companies", ["Company name", "CIN", "District", "City", "Email", "Website", "Sector", "Revenue (₹ Cr)", "Net profit (₹ Cr)",
                                   "EBITDA (₹ Cr)", "Year of figures", "Employees"], [], "company-list-template.xlsx")
 
 
 @app.post("/api/admin/import")
-async def import_open(request: Request, name: str, u=Depends(auth.admin)):
+async def import_open(request: Request, name: str, u=Depends(auth.user)):
     blob = await whole(request, imports.MAX_BYTES, "That file is over 20 MB. Save only the sheet you need as a new file.")
     return await run_in_threadpool(imports.start, blob, name, u["email"], upload.known(blob), clean)
 
 
 @app.post("/api/admin/import/{token}/look")
-def import_look(token: str, body: dict = Body(...), u=Depends(auth.admin)):
+def import_look(token: str, body: dict = Body(...), u=Depends(auth.user)):
     """Another sheet, or another row as the headings."""
     heading = body.get("heading")
     if heading is not None and (not isinstance(heading, int) or not 0 <= heading <= 15):
@@ -716,12 +718,12 @@ def import_look(token: str, body: dict = Body(...), u=Depends(auth.admin)):
 
 
 @app.post("/api/admin/import/{token}/read")
-def import_read(token: str, body: dict = Body(...), u=Depends(auth.admin)):
+def import_read(token: str, body: dict = Body(...), u=Depends(auth.user)):
     return imports.read(imports.mine(token, u["email"]), body.get("match"), body.get("year") or "")
 
 
 @app.post("/api/admin/import/{token}/find")
-def import_find(token: str, body: dict = Body(...), u=Depends(auth.admin)):
+def import_find(token: str, body: dict = Body(...), u=Depends(auth.user)):
     """Which of these companies we have, and what the person decided about the unclear ones. Nothing is saved."""
     return matching.find(imports.mine(token, u["email"]), body)
 
@@ -747,10 +749,44 @@ def import_save(token: str, body: dict = Body(...), u=Depends(auth.admin)):
     return out
 
 
+@app.post("/api/admin/import/{token}/keep")
+def import_keep(token: str, body: dict = Body(...), u=Depends(auth.user)):
+    """Keep the list in this person's Playground."""
+    out = playground.keep(imports.mine(token, u["email"]), body.get("name"), u["email"])
+    imports.drop(token, u["email"])
+    return out
+
+
 @app.delete("/api/admin/import/{token}")
-def import_close(token: str, u=Depends(auth.admin)):
+def import_close(token: str, u=Depends(auth.user)):
     imports.drop(token, u["email"])
     return {"ok": True}
+
+
+# ---------- playground ----------
+@app.get("/api/play")
+def play_lists(u=Depends(auth.user)):
+    return playground.lists(u["email"])
+
+
+@app.get("/api/play/{lid}")
+def play_show(lid: int, u=Depends(auth.user)):
+    return playground.show(lid, u["email"])
+
+
+@app.patch("/api/play/{lid}")
+def play_rename(lid: int, body: dict = Body(...), u=Depends(auth.user)):
+    return playground.rename(lid, body.get("name"), u["email"])
+
+
+@app.delete("/api/play/{lid}")
+def play_delete(lid: int, u=Depends(auth.user)):
+    return playground.delete(lid, u["email"])
+
+
+@app.patch("/api/play/{lid}/rows/{row}")
+def play_change(lid: int, row: int, body: dict = Body(...), u=Depends(auth.user)):
+    return playground.change(lid, row, body, u["email"])
 
 
 @app.get("/api/admin/uploads")

@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import { api, warm, signedIn, signOut, canChangePassword } from './lib/api.js'
   import { load, sync, forget } from './lib/store.js'
-  import { app, go, back, resetTrail, toast, openIpo, openAdmin } from './lib/state.svelte.js'
+  import { app, go, back, resetTrail, toast, openIpo, openPlay, openAdmin } from './lib/state.svelte.js'
   import Login from './views/Login.svelte'
   import Companies from './views/Companies.svelte'
   import Company from './views/Company.svelte'
@@ -10,6 +10,8 @@
   import Listed from './views/Listed.svelte'
   import Compare from './views/Compare.svelte'
   import Admin from './views/Admin.svelte'
+  import PlayHome from './views/PlayHome.svelte'
+  import PlayList from './views/PlayList.svelte'
   import More from './views/More.svelte'
   import Search from './parts/Search.svelte'
   import Skeleton from './parts/Skeleton.svelte'
@@ -63,9 +65,9 @@
   })
   const ICON = { companies: 'M4 21V5l9-2v18M13 9h7v12M2 21h20M7 8h3M7 12h3M7 16h3M16 13h1M16 17h1',
     ipo: 'M3 17l6-6 4 4 8-9M15 6h6v6', admin: 'M4 7h10M18 7h2M4 17h2M10 17h10M18 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0M10 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0', more: 'M4 7h16M4 12h16M4 17h16' }
-  Object.assign(ICON, { insights: 'M3 21h18M6 21v-8M11 21V5M16 21v-11M21 21V8', pipeline: 'M3 5h18l-7 8v6l-4 2v-8z', listed: ICON.ipo, view: 'M6 3h12v18l-6-5-6 5z', thin: 'M4 4h16v16H4zM10 4v16M17 9l-3 3 3 3', wide: 'M4 4h16v16H4zM10 4v16M14 9l3 3-3 3' })
+  Object.assign(ICON, { insights: 'M3 21h18M6 21v-8M11 21V5M16 21v-11M21 21V8', pipeline: 'M3 5h18l-7 8v6l-4 2v-8z', listed: ICON.ipo, play: 'M6 3h9l4 4v14H6zM9 12h7M9 16h7', view: 'M6 3h12v18l-6-5-6 5z', thin: 'M4 4h16v16H4zM10 4v16M17 9l-3 3 3 3', wide: 'M4 4h16v16H4zM10 4v16M14 9l3 3-3 3' })
   // a company page belongs to the list it is found in
-  const AHEAD = { pipeline: '/ipo', listed: '/listings', admin: '/admin' }
+  const AHEAD = { pipeline: '/ipo', listed: '/listings', play: '/play', admin: '/admin' }
   let on = $derived(app.view === 'ipo' ? app.ipoTab : { company: 'companies', compare: 'companies' }[app.view] || app.view)
   // on a phone, Listed IPOs and Admin live under More
   let lit = $derived(room <= 800 && ['listed', 'admin'].includes(on) ? 'more' : on)
@@ -95,6 +97,8 @@
       {#if wide}<h2>IPO</h2>{:else}<hr>{/if}
       {@render item('pipeline', 'Pipeline', num(app.me.pipeline), () => openIpo('pipeline'))}
       {@render item('listed', 'Listed IPOs', num(app.me.listed), () => openIpo('listed'))}
+      {#if wide}<h2>Yours</h2>{:else}<hr class="mine">{/if}
+      {@render item('play', 'Playground', app.me.lists ? num(app.me.lists) : '', () => openPlay())}
       {#if wide && app.views.length}<h2>Saved views</h2>
         {#each app.views.slice(0, 6) as v (v.id)}<button class="view" title={v.name} onclick={() => go('companies', v.state)}>{@render icon('view')}<span>{v.name}</span></button>{/each}{/if}
       <div class="foot">
@@ -122,6 +126,7 @@
         {:else if app.view === 'ipo'}
           {#if app.ipoTab === 'listed'}<Listed />{:else}<Ipo />{/if}
         {:else if app.view === 'compare'}{#key app.compare}<Compare />{/key}
+        {:else if app.view === 'play'}{#if app.play}{#key app.play}<PlayList />{/key}{:else}<PlayHome />{/if}
         {:else if app.view === 'more'}<More onleave={leave} {link} onpassword={ownPassword ? () => changing = true : null} />
         {:else}<Admin />{/if}
       </main>

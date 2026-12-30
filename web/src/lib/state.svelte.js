@@ -1,10 +1,10 @@
 import { blankFilters } from './engine.js'
 import { api, warm } from './api.js'
 export const app = $state({ me: null, rev: 0, view: 'companies', filters: blankFilters(), sort: ['revenue', true], listTop: 0,
-  company: null, ipoTab: 'pipeline', compare: null, versus: null, compareMode: 'sector', cards: [], dirty: false, toast: '', views: [], part: 'upload' })
+  company: null, ipoTab: 'pipeline', compare: null, versus: null, compareMode: 'sector', play: null, cards: [], dirty: false, toast: '', views: [], part: 'upload' })
 
 // Every move to another page is a step in the browser's history, so Back, Esc and the page's own Back all do the same thing.
-const KEYS = ['view', 'company', 'ipoTab', 'compare', 'versus', 'compareMode', 'cards', 'part']
+const KEYS = ['view', 'company', 'ipoTab', 'compare', 'versus', 'compareMode', 'play', 'cards', 'part']
 const snap = () => Object.fromEntries(KEYS.map(k => [k, $state.snapshot(app[k])]))
 let trail = [], at = 0, skip = false
 const stay = () => app.dirty && !confirm('Leave without saving your changes?')
@@ -40,6 +40,7 @@ let resting
 export function rest(id) { clearTimeout(resting); if (id) resting = setTimeout(() => companyPaths(id).forEach(warm), 60) }
 export const companyPaths = id => [`/companies/${id}`, `/companies/${id}/compare`]
 export const openAdmin = part => (app.view !== 'admin' || app.part !== part) && visit({ view: 'admin', part, cards: [] })
+export const openPlay = (id = null) => visit({ view: 'play', play: id, cards: [] })
 export const openIpo = tab => visit({ view: 'ipo', ipoTab: tab, cards: [] })
 export const openCompare = (id, mode = 'sector') => visit({ view: 'compare', compare: id, versus: null, compareMode: mode })
 export const swapCompare = () => visit({ compare: app.versus, versus: app.compare, compareMode: 'one' })

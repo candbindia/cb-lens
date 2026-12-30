@@ -15,11 +15,11 @@ def client(who):
     return httpx.Client(base_url=B + "/api", headers={"Authorization": "Bearer " + t}, timeout=90)
 admin, member = client("admin"), client("member")
 state = lambda: db.execute("select (select count(*) from cbci.company), (select max(version) from cbci.company), (select count(*) from cbci.history), (select count(*) from cbci.upload)").fetchone()
-def clean_up(): db.execute("delete from cbci.company where cin like 'U99999T_2020PTC99%'")
+def clean_up(): db.execute("with g as (delete from cbci.company where cin like 'U99999T_2020PTC99%' returning id) insert into cbci.removed select id, nextval('cbci.change_seq') from g")
 clean_up()
 MADE = [("U99999TZ2020PTC990001", "ZORVEX ENGINEERING WORKS PRIVATE LIMITED", "Coimbatore"), ("U99999TZ2020PTC990002", "SRI ZORVEX ENGINEERS PRIVATE LIMITED", "Salem"), ("U99999TN2020PTC990003", "QUILLBRIDGE FOODS LIMITED", "Chennai"),
         ("U99999TN2020PTC990004", "TWINLEAF AGRO PRIVATE LIMITED", "Erode"), ("U99999TN2020PTC990005", "TWINLEAF AGRO PRIVATE LIMITED", "Karur"), ("U99999TN2020PTC990006", "K Z Q PUMPS AND MOTORS PRIVATE LIMITED", "Tiruppur"), ("U99999TN2020PTC990007", "PLIMSOLDE TEXTILES LLP", None)]
-ids = {c: db.execute("insert into cbci.company(cin,name,district,status) values(%s,%s,%s,'Active') returning id", (c, n, d)).fetchone()[0] for c, n, d in MADE}
+ids = {c: db.execute("insert into cbci.company(cin,name,district,status,version) values(%s,%s,%s,'Active',nextval('cbci.change_seq')) returning id", (c, n, d)).fetchone()[0] for c, n, d in MADE}
 A, S, Q, T1, T2, K, P_ = ids.values()
 before = state()
 def book(rows):
@@ -73,7 +73,7 @@ find(t, choices={"12": None}); check("and can be taken back", where(t)[12][0] ==
 r = find(t, choices={"3": "new"}, code=400); check("a CIN we have can't be new", "already has this CIN" in r["detail"], r); find(t, choices={"14": "new"}); check("another number can", where(t)[14][0] == "new")
 for c in ({"99": A}, {"5": 99999999}, {"5": "drop table"}, {"x": A}, {"5": [1]}, {"5": True}): r = admin.post(f"/admin/import/{t}/find", json={"choices": c}); check(f"nonsense is refused {c}", r.status_code == 400, r.text[:200])
 n = find(t)["almost"]; find(t, first=True); w = where(t); check("the same-name ones in one go, and only those", n == 1 and w[8][:2] == ("have", P_) and w[9][0] == "unsure", (n, w[8][:2], w[9][:2]))
-check("members can't", member.post(f"/admin/import/{t}/find", json={}).status_code == 403)
+check("nobody can open someone else's file", member.post(f"/admin/import/{t}/find", json={}).status_code == 410)
 
 t = start([["Quillbridge Foods Limited", MADE[2][0], None, 5], ["Quillbridge Foods Ltd", None, "Chennai", 5], ["Quillbridge Foods Ltd", MADE[2][0], None, None], ["Twinleaf Agro", MADE[3][0], None, 5], ["Twinleaf Agro", MADE[3][0], None, 7], ["New Oneq", "U28999TZ2026PTC031245", None, 1], ["New Oneq", "U28999TZ2026PTC031245", None, 2]])
 r = find(t); check("rows that agree are put together", r["counts"]["have"] == 1 and find(t, group="have")["entries"][0]["rows"] == [2, 3, 4] and find(t, group="have")["entries"][0]["rec"]["district"] == "Chennai", r["counts"])

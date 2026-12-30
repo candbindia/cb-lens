@@ -64,6 +64,15 @@ create table if not exists cbci.undo_row(
 create table if not exists cbci.removed(company_id int primary key, version bigint not null);
 -- how the columns of a list were matched, so the next file with the same columns starts that way
 create table if not exists cbci.import_match(heads text primary key, match jsonb not null, who text not null, at timestamptz not null default now());
+-- the Playground: each person's own lists. Only which company a row is gets stored, not a copy of our figures
+create table if not exists cbci.play_list(
+  id serial primary key, owner text not null, name text not null, filename text not null, columns jsonb not null, at timestamptz not null default now());
+create index if not exists play_list_owner on cbci.play_list(owner);
+create table if not exists cbci.play_row(
+  list_id int not null references cbci.play_list(id) on delete cascade, row int not null, cells jsonb not null, rec jsonb not null,
+  state text not null, company_id int references cbci.company(id) on delete set null, why text not null default '', options int[] not null default '{}',
+  note text not null default '', primary key(list_id, row));
+create index if not exists play_row_company on cbci.play_row(company_id);
 -- 'team' marks three-year figures typed in for a company that is not in the CODISSIA file
 alter table cbci.codissia add column if not exists source text not null default 'file';
 do $$ declare t text; begin

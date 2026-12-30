@@ -434,7 +434,7 @@ def read(item, match, year=""):
         year, wrong = reader.finyear(year)
         if wrong:
             fail("Year of figures: " + wrong)
-    out, unusable, seen = [], [], {}
+    out, unusable, seen, half = [], [], {}, {}
     bad, as_, got = {}, {}, {}
     for number, r in enumerate(item["rows"][item["heading"]:], item["heading"] + 1):
         if all(blank(v) for v in r):
@@ -460,6 +460,8 @@ def read(item, match, year=""):
         why = ("no company name or valid CIN" if not name and not rec.get("cin") else "a total, not a company" if re.fullmatch(r"(?i)(grand |sub ?-?)?totals?:?", name) and not rec.get("cin") else None)
         if why:
             unusable.append({"row": number, "why": why})
+            if not name:
+                half[number] = rec     # the Playground keeps these; a total is left out there too
             continue
         if year and any(k in rec for k in YEARLY) and not rec.get("fin_date"):
             rec["fin_date"] = year
@@ -472,7 +474,7 @@ def read(item, match, year=""):
             told.add(tuple(rows))
             first = next(x for x in out if x["row"] == rows[0])
             twice.append({"name": first.get("name") or first["cin"], "rows": rows})
-    item["read"], item["unusable"] = out, unusable
+    item["read"], item["unusable"], item["half"], item["uses"] = out, unusable, half, {c["i"]: f for c, f, *_ in use}
     item["matched"] = {plain(c["head"]): [next((f for x, f, *_ in use if x is c), ""), next((u for x, _, _, u, _ in use if x is c), None)] for c in cols.values()}
     shown = [f for f in order if any(f in x for x in out)]
     cut = lambda xs, n=30: xs[:n]

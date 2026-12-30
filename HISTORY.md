@@ -2,6 +2,15 @@
 
 Newest changes are at the top. "Admin" means only people with the Admin role see it.
 
+## 20. Playground, part 1: your own lists, with notes
+- **Playground** in the menu is for lists only you can see. Your team can't open them in the app, Admins neither. Nothing there changes the main data.
+- After Find the companies, **Where should this list go?** offers Keep in Playground (everyone) or Save to the main data (Admins).
+- It keeps every company and every column, also those with no CIN or no name. Empty rows and total rows are left out. Up to 10 lists each.
+- The table shows your list beside the app's figures of today, largest first. **More** chooses the columns, renames or deletes the list.
+- Click a company for both sides, a private **note** that saves itself, and to settle "Not sure" or change the company.
+- Saving a company no longer shows the old values for a moment first.
+- `backend/app/playground.py` holds it, `tests/test_playground.py` checks it. Two new tables, `cbci.play_list` and `cbci.play_row`, are made by themselves when the app starts.
+
 ## 19. Import any list, part 3: check and save
 - **Next: check and save** shows every change, old value and new, before anything is saved.
 - **Keep ours** (the usual choice) only fills in blanks and adds new companies. **Use the list's** also replaces different values.

@@ -38,7 +38,7 @@
   let rows = $derived(p?.lists[tab] ?? [])
 </script>
 
-<div class="top"><h1>Check and save</h1><span class="mut nm">{file.filename}</span><span class="grow"></span><button class="btn" disabled={!!busy} onclick={onback}>‹ Find the companies</button><button class="btn" disabled={!!busy} onclick={onclose}>Close this file</button><button class="btn primary" disabled={!changes || !!busy} onclick={save}>Save this list</button></div>
+<div class="top"><h1>Check and save</h1><span class="mut nm">{file.filename}</span><span class="grow"></span><button class="btn" disabled={!!busy} onclick={onback}>‹ Where it goes</button><button class="btn" disabled={!!busy} onclick={onclose}>Close this file</button><button class="btn primary" disabled={!changes || !!busy} onclick={save}>Save this list</button></div>
 {#if error}<div class="note bad" role="alert"><span>{error}</span>{#if !p}<button class="btn" onclick={() => show()}>Try again</button>{/if}</div>{/if}
 {#if !p}{#if !error}<div class="box"><p role="status">Working out the changes.</p><Skeleton rows={6} /></div>{/if}
 {:else}

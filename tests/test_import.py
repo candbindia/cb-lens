@@ -99,7 +99,7 @@ for name, blob, word in (("empty", b"", "empty"), ("old xls", b"\xd0\xcf\x11\xe0
 import load
 r = send(book([[h for _, h, _ in load.FIELDS], ["x"] * 28])); check("the master file is sent to the right box", r.status_code == 400 and "Master database" in r.json()["detail"], r.text)
 r = send(book([["Firm"]] + [[f"F{i}"] for i in range(20_100)])); check("too many rows", r.status_code == 400 and "20,000" in r.json()["detail"], r.text); check("too big", send(b"a" * (20 * 1024 * 1024 + 1)).status_code == 413)
-check("members can't", send(book([["Firm"], ["A"]]), who=member).status_code == 403 and member.get("/admin/import/template").status_code == 403)
+check("members can read a list too, for their Playground", send(book([["Firm"], ["A"]]), who=member).status_code == 200 and member.get("/admin/import/template").status_code == 200)
 f = opened(book([["Firm"], ["A"]])); check("a wrong ticket opens nothing", admin.post("/admin/import/zzz/read", json={"match": []}).status_code == 410)
 admin.delete(f"/admin/import/{f['token']}"); check("a closed file is gone", admin.post(f"/admin/import/{f['token']}/read", json={"match": []}).status_code == 410)
 t = openpyxl.load_workbook(io.BytesIO(admin.get("/admin/import/template").content)); ws = t.active; ws.append(["Alpha", "U29120TZ1996PTC006902", "Erode", "Erode", "a@b.example", "a.example", "Auto", 12, 1, 2, "FY26", 50]); b_ = io.BytesIO(); t.save(b_)
