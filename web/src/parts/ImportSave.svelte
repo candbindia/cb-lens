@@ -6,7 +6,7 @@
   import { app, toast } from '../lib/state.svelte.js'
   import { num, money, date } from '../lib/format.js'
   import Skeleton from './Skeleton.svelte'
-  let { file, say, onback, onclose, onlost, onsaved } = $props()
+  let { file, say, onback, onclose, onlost, onsaved, backto = 'Where it goes' } = $props()
 
   const TABS = [['filled', 'Filled in'], ['changed', 'Changed'], ['insert', 'New companies'], ['clash', 'To Differences'], ['kept', 'Kept as they are'], ['out', 'Not saved']]
   const SAYS = { filled: 'These were blank, and the list has a value.', changed: 'What we have is replaced by the list’s value.', insert: 'These are added. The year started and type come from the CIN when the list doesn’t give them.',
@@ -38,14 +38,14 @@
   let rows = $derived(p?.lists[tab] ?? [])
 </script>
 
-<div class="top"><h1>Check and save</h1><span class="mut nm">{file.filename}</span><span class="grow"></span><button class="btn" disabled={!!busy} onclick={onback}>‹ Where it goes</button><button class="btn" disabled={!!busy} onclick={onclose}>Close this file</button><button class="btn primary" disabled={!changes || !!busy} onclick={save}>Save this list</button></div>
+<div class="top"><h1>Check and save</h1><span class="mut nm">{file.filename}</span><span class="grow"></span><button class="btn" disabled={!!busy} onclick={onback}>‹ {backto}</button>{#if onclose}<button class="btn" disabled={!!busy} onclick={onclose}>Close this file</button>{/if}<button class="btn primary" disabled={!changes || !!busy} onclick={save}>Save this list</button></div>
 {#if error}<div class="note bad" role="alert"><span>{error}</span>{#if !p}<button class="btn" onclick={() => show()}>Try again</button>{/if}</div>{/if}
 {#if !p}{#if !error}<div class="box"><p role="status">Working out the changes.</p><Skeleton rows={6} /></div>{/if}
 {:else}
   <fieldset disabled={!!busy}><legend>When the list and the app both have a value</legend>
     {#each [['fill', 'Keep ours', 'The list only fills in blanks and adds new companies'], ['replace', 'Use the list’s', 'Different values are replaced. What your team typed, and newer figures, still stay']] as [k, t, d]}
       <label><input type="radio" name="how" checked={mode === k} onchange={() => show(k)}><span><b>{t}</b><span class="mut">{d}</span></span></label>{/each}</fieldset>
-  {#if p.seen}<p class="note hot"><span><b>Saved before.</b> This exact file was saved on {date(p.seen.at)} by {p.seen.who}.</span></p>{/if}
+  {#if p.seen}<p class="note hot"><span><b>Saved before.</b> This exact list was saved on {date(p.seen.at)} by {p.seen.who}.</span></p>{/if}
   {#if p.jumps}<p class="note hot"><span><b>Check the units.</b> {num(p.jumps.count)} of {num(p.jumps.of)} amounts that differ are more than ten times what we have, or less than a tenth. For example, {p.jumps.first.company}: {field(p.jumps.first.field).label} {say(field(p.jumps.first.field), p.jumps.first.now)}, and the list says {say(field(p.jumps.first.field), p.jumps.first.after)}.</span></p>{/if}
   <section class="box flush"><div class="tabs" role="group" aria-label="What this list changes">{#each TABS as [k, l]}{#if p.counts[k]}<button aria-pressed={tab === k} onclick={() => tab = k}>{l} <span>{num(p.counts[k])}</span></button>{/if}{/each}</div>
     {#if tab}<div class="hd"><p class="mut">{SAYS[tab]}</p>{#if tab === 'out'}<button class="btn" onclick={leftOut}>Download these rows</button>{/if}</div>

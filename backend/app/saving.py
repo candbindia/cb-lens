@@ -219,8 +219,12 @@ def save(item, mode, mark, who):
             c.execute("""insert into cbci.undo_row(upload_id,tbl,row_id,before,after)
                          select %s,'company',k.id, case when s.id is null then null else to_jsonb(s) end, to_jsonb(k)
                          from cbci.company k left join snap_list s on s.id=k.id where k.id = any(%s)""", (uid, ids + new))
-            c.execute("insert into cbci.import_match(heads,match,who) values(%s,%s,%s) on conflict(heads) do update set match=excluded.match, who=excluded.who, at=now()",
-                      (heads(item), Jsonb(item["matched"]), who))
+            if item.get("play"):   # the list in the Playground now knows the companies it added
+                c.execute("""update cbci.play_row r set state='have', company_id=k.id from cbci.company k
+                             where r.list_id=%s and r.company_id is null and r.state='none' and k.id = any(%s) and r.rec->>'cin' = k.cin""", (item["play"], new))
+            else:
+                c.execute("insert into cbci.import_match(heads,match,who) values(%s,%s,%s) on conflict(heads) do update set match=excluded.match, who=excluded.who, at=now()",
+                          (heads(item), Jsonb(item["matched"]), who))
         return summary
     except psycopg.errors.LockNotAvailable:
         raise HTTPException(409, "Someone else is saving a change. Try again in a moment.")

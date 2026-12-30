@@ -120,7 +120,7 @@
             <button class="out" onclick={leave}>Sign out</button></div>{/if}
         </div>
       </header>
-      <main class:fill={['companies', 'insights'].includes(app.view) || (app.view === 'ipo' && app.ipoTab === 'listed')}>
+      <main class:fill={['companies', 'insights'].includes(app.view) || (app.view === 'ipo' && app.ipoTab === 'listed') || (app.view === 'play' && app.play)}>
         {#if app.view === 'companies' || app.view === 'insights'}<Companies />
         {:else if app.view === 'company'}{#key JSON.stringify(app.company)}<Company />{/key}
         {:else if app.view === 'ipo'}

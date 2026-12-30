@@ -1,9 +1,11 @@
 """The Playground: a person's own copy of a list. Every column and row is kept, nobody else can open it, and it never changes the main data.
 What the app knows about a company isn't copied here: only which company it is, so the screen always shows today's figures."""
+import secrets, time
+
 from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 
-from . import imports, matching
+from . import data, imports, matching
 from .db import read as looking, tx
 
 MOST = 10          # lists per person
@@ -113,3 +115,65 @@ def change(lid, row, body, who):
             else:
                 c.execute("update cbci.play_row set state='have', company_id=%s where list_id=%s and row=%s", (cid, lid, row))
         return c.execute("select row, state, company_id company, note from cbci.play_row where list_id=%s and row=%s", (lid, row)).fetchone()
+
+
+FOUND = {"have": "In the app", "unsure": "Not sure", "none": "Not in the app", "noname": "No name"}
+
+
+def table(lid, picked, who):
+    """The chosen rows for an Excel file: the list's own columns, what the app has today, and the notes. Amounts are in ₹ Crores."""
+    l = show(lid, who)
+    if not isinstance(picked, list) or not all(type(n) is int for n in picked):
+        fail("Nothing to export")
+    at = {r["row"]: r for r in l["rows"]}
+    rows = [at[n] for n in dict.fromkeys(picked) if n in at] or fail("Nothing to export")
+    with looking() as c:
+        ours = {r["id"]: r for r in data.rows_for(c, "where id = any(%s)", ([r["company"] for r in rows if r["company"]],))}
+        years = {r["id"]: r["fin_date"] for r in c.execute("select id, fin_date from cbci.company where id = any(%s)", (list(ours),))}
+    cr = lambda v: round(v / 1e7, 4) if isinstance(v, (int, float)) else v
+    head = [c["head"] if not c["money"] or imports.unit_of(c["head"]) == 1e7 else f"{c['head']}, in ₹ Cr" for c in l["columns"]]
+    head += ["Your note", "Found", "App: company", "App: CIN", "App: district", "App: revenue (₹ Cr)", "App: net profit (₹ Cr)", "App: EBITDA (₹ Cr)", "App: figures as on", "App: IPO screen"]
+    out = []
+    for r in rows:
+        o = ours.get(r["company"])
+        out.append([*(cr(v) if c["money"] else v for c, v in zip(l["columns"], r["cells"])), r["note"], FOUND[r["state"]],
+                    *([o["name"], o["cin"], o["district"], cr(o["revenue"]), cr(o["profit"]), cr(o["ebitda"]), years.get(o["id"]), o["ipo"] or o["screen"]] if o else [None] * 8)])
+    return head, out
+
+
+def to_main(lid, who):
+    """Open a private list for Check and save, as if it had just been matched. Only what is settled goes further."""
+    with looking() as c:
+        l = own(c, lid, who)
+        rows = c.execute("select row, cells, rec, state, company_id, why, options from cbci.play_row where list_id=%s order by row", (lid,)).fetchall()
+    known = imports.known_values()
+    team = {"custom." + t["key"] for t in known["team"]}   # a team column may have been deleted since
+    read, unusable, found, ask = [], [], {}, []
+    for r in rows:
+        if r["state"] == "noname" or (r["company_id"] is None and not (r["rec"].get("name") or r["rec"].get("cin"))):
+            unusable.append({"row": r["row"], "why": "no company name or valid CIN"})
+            continue
+        rec = {"row": r["row"], **{k: v for k, v in r["rec"].items() if not k.startswith("custom.") or k in team}}
+        read.append(rec)
+        found[r["row"]] = {"hit": r["company_id"], "how": "From your Playground", "why": r["why"] if r["state"] == "unsure" else "", "options": r["options"] if r["state"] == "unsure" else []}
+        if r["company_id"] is None and r["state"] != "unsure" and rec.get("cin"):
+            ask.append(rec)
+    ids = {i for f in found.values() for i in [f["hit"], *f["options"]] if i}
+    with looking() as c:
+        there = {x["id"]: x for x in c.execute("select id,cin,name,district,status,revenue from cbci.company where id = any(%s)", (list(ids),))}
+        taken = {x["cin"] for x in c.execute("select cin from cbci.company where cin = any(%s)", ([r["cin"] for r in ask],))} if ask else set()
+    for f in found.values():
+        f["hit"], f["options"] = there.get(f["hit"]), [there[i] for i in f["options"] if i in there]
+    if taken:   # someone added this CIN after the list was kept
+        book = matching.Book()
+        for r in ask:
+            if r["cin"] in taken:
+                x = matching.first_look(r, book)
+                found[r["row"]] = {"hit": book.show(x["hit"]) if "hit" in x else None, "how": x.get("how", ""), "why": x.get("why", ""), "options": [book.show(i) for i in x.get("options", [])]}
+    item = {"token": secrets.token_urlsafe(16), "at": time.time(), "filename": l["name"], "hash": f"playground:{lid}", "play": lid, "known": known,
+            "read": read, "unusable": unusable, "found": found, "choices": {}, "use": {}, "mark": [(r["row"], r.get("name"), r.get("cin"), r.get("district")) for r in read],
+            "cols": {i: {"head": c["head"]} for i, c in enumerate(l["columns"])}, "heading": 0, "rows": {r["row"] - 1: r["cells"] for r in rows}}
+    with imports._lock:
+        imports.pending[who] = item
+    fields = [f for f in [*imports.FIELDS, *sorted(team)] if any(f in r for r in read)] + (["fin_date"] if not any("fin_date" in r for r in read) else [])
+    return {"token": item["token"], "filename": l["name"], "fields": [{"key": f, "label": imports.label_of(f, known["team"]), "money": f in imports.FIELDS and imports.FIELDS[f][1] == "money"} for f in fields]}

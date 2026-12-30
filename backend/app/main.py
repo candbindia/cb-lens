@@ -774,6 +774,20 @@ def play_show(lid: int, u=Depends(auth.user)):
     return playground.show(lid, u["email"])
 
 
+@app.post("/api/play/{lid}/export")
+def play_export(lid: int, body: dict = Body(...), u=Depends(auth.user)):
+    if not u["can_export"]:
+        bad("Export is switched off for your account. Ask your Admin.", 403)
+    head, rows = playground.table(lid, body.get("rows"), u["email"])
+    return workbook("My list", head, rows, "my-list.xlsx")
+
+
+@app.post("/api/play/{lid}/main")
+def play_to_main(lid: int, u=Depends(auth.admin)):
+    """Open an own list for Check and save. Nothing is saved yet."""
+    return playground.to_main(lid, u["email"])
+
+
 @app.patch("/api/play/{lid}")
 def play_rename(lid: int, body: dict = Body(...), u=Depends(auth.user)):
     return playground.rename(lid, body.get("name"), u["email"])

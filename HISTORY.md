@@ -2,6 +2,14 @@
 
 Newest changes are at the top. "Admin" means only people with the Admin role see it.
 
+## 21. Playground, part 2: filters, counts, Excel and the main data
+- **Filters** beside your list, from its own columns and from the app. Each choice shows how many rows it gives, such as how many want funding.
+- A column with a few answers that come back gets tick boxes, an amount gets From and To. Everything else, notes too, is found with **Find in this list**. "Funding, IPO advice" in one cell counts for both.
+- **Export** gives an Excel file of the rows on the screen: your columns, your notes, and what the app has today. Amounts are in ₹ Crores. It needs the export right.
+- **Add to main data** (Admins) opens the same Check and save as an import. The whole list is checked, not only the filtered rows. What isn't settled, or has no CIN and isn't in the app, stays out. It can be undone. Your notes stay private.
+- A company with too few figures, or below the limits, now says "No result" for the IPO screen.
+- `web/src/lib/play.js` holds the filters.
+
 ## 20. Playground, part 1: your own lists, with notes
 - **Playground** in the menu is for lists only you can see. Your team can't open them in the app, Admins neither. Nothing there changes the main data.
 - After Find the companies, **Where should this list go?** offers Keep in Playground (everyone) or Save to the main data (Admins).
