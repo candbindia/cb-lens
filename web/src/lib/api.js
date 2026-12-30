@@ -35,9 +35,10 @@ export async function changePassword(email, now, next) {
 let renewing = null
 // quiet: background work the person isn't waiting for, so nothing on screen shows it
 export async function api(path, method = 'GET', body, raw, quiet) {
-  const write = method !== 'GET', ends = quiet ? [] : [begin(), ...(write ? [press()] : [])]
-  if (write && !raw) outdated(true)
-  try { return await send(path, method, body, raw) } finally { if (write && !raw) outdated(true); ends.forEach(f => f()) }
+  // matching a list's columns changes nothing in the database, so the pages in memory stay good
+  const write = method !== 'GET', changes = write && !raw && !path.startsWith('/admin/import'), ends = quiet ? [] : [begin(), ...(write ? [press()] : [])]
+  if (changes) outdated(true)
+  try { return await send(path, method, body, raw) } finally { if (changes) outdated(true); ends.forEach(f => f()) }
 }
 
 // Pages already seen, kept in memory until sign-out: shown at once the next time, then checked quietly.

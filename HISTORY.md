@@ -2,6 +2,16 @@
 
 Newest changes are at the top. "Admin" means only people with the Admin role see it.
 
+## 17. Import any list, part 1: match columns
+- **Any other list** on the Upload page takes any Excel or CSV file of companies, up to 20 MB and 20,000 rows. Admins only.
+- The app finds the row with the column names and suggests where each column goes. It says **Sure** or **Please check**, and every suggestion can be changed.
+- Amounts need a unit (rupees, lakh, crore). It comes from the column name if written there; otherwise the app asks. A cell such as "12 Cr" keeps its own unit.
+- The year of the figures comes from a name such as "Turnover FY25". With several years, the newest is used.
+- It shows how each row is read, what can't be read and why, other spellings it understood (Kovai is Coimbatore), and companies listed twice.
+- A blank template can be downloaded.
+- **Nothing is saved yet.** Finding companies you already have, and saving with undo, are the next two parts. The open file is kept in the server's memory for two hours, so choose it again after an update.
+- `backend/app/imports.py` does the reading, `tests/test_import.py` checks it.
+
 ## 16. Faster, and it shows when you are waiting
 - **Fewer trips to the database.** Each page asks for everything in one or two questions, where it used to ask 8 to 18, one after another. Saving takes the same few trips however many boxes changed.
 - **Pages you have seen open at once** and are checked quietly for changes. They are kept in memory only, and dropped at sign-out and after your own changes.

@@ -4,10 +4,11 @@
   import { sync } from '../lib/store.js'
   import { app, toast, refreshMe } from '../lib/state.svelte.js'
   import { num, money } from '../lib/format.js'
+  import ImportList from './ImportList.svelte'
   let { onloaded } = $props()
   const KINDS = { master: 'Master database', funding: 'Funding rounds', ipo: 'IPO listings', codissia: 'CODISSIA workbook' }
 
-  let found = $state.raw(null), working = $state(''), error = $state(''), past = $state.raw([]), input = $state(), undone = $state.raw(null), tab = $state(0)
+  let found = $state.raw(null), working = $state(''), error = $state(''), past = $state.raw([]), input = $state(), undone = $state.raw(null), tab = $state(0), matching = $state(false)
   const history = () => api('/admin/uploads').then(r => past = r).catch(e => toast(e.message))
   onMount(history)
   const reset = () => { found = null; if (input) input.value = '' }
@@ -52,10 +53,11 @@
   const when = at => new Date(at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
 </script>
 
+{#if !matching}
 <div class="top"><h1>Upload data</h1><span class="mut">You see what will change before anything is saved</span></div>
 <section class="box">
   <div class="pickrow"><label class="btn primary file" class:off={!!working}>{found ? 'Choose another file' : 'Choose a file'}<input type="file" accept=".xlsx" aria-label="File to upload" bind:this={input} disabled={!!working} onchange={e => choose(e.target.files[0])}></label>
-    {#if found}<span class="tag blue">{found.label}</span><b class="nm">{found.filename}</b>{:else}<span class="mut">An .xlsx file: master database, funding rounds, IPO listings or the CODISSIA workbook</span>{/if}</div>
+    {#if found}<span class="tag blue">{found.label}</span><b class="nm">{found.filename}</b>{:else}<span class="mut">The master database, funding rounds, IPO listings or CODISSIA workbook, as an .xlsx file</span>{/if}</div>
   {#if working}<p role="status" class="say">{working}</p>{/if}
   {#if error}<p class="note bad" role="alert">{error}</p>{/if}
   {#if found}
@@ -90,11 +92,15 @@
       {#if undone.kept_row_count} Kept because your team has worked on them: {undone.kept_rows.join(', ')}{undone.kept_row_count > undone.kept_rows.length ? '…' : ''}.{/if}</p>
   {/if}
 </section>
+{/if}
+<ImportList bind:open={matching} />
+{#if !matching}
 <section class="box list"><div class="head"><h3>Earlier uploads</h3>{#if past[0]?.can_undo}<button class="btn danger" disabled={!!working} title="{past[0].filename}, {when(past[0].at)}" onclick={() => undo(past[0])}>Undo last upload</button>{/if}</div>
   {#if past.length}<table class="plain past"><thead><tr><th>File</th><th>When</th><th>Who</th><th>What changed</th></tr></thead><tbody>
     {#each past as x (x.id)}<tr class:gone={x.undone_at}><td><b>{x.filename}</b><small class="mut">{KINDS[x.kind] || x.kind}</small></td><td>{when(x.at)}</td><td>{x.who}</td>
       <td>{#if x.undone_at}<b>Undone by {x.summary.undone_by}.</b> {/if}{x.summary.counts.filter(c => c.before !== c.after).map(c => `${c.what}: ${num(c.before)} → ${num(c.after)}`).join('; ') || 'Counts unchanged'}</td></tr>{/each}</tbody></table>
   {:else}<p class="mut none">Files you load here are listed, and the last one can be undone.</p>{/if}</section>
+{/if}
 
 <style>
   .pickrow{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.file{position:relative;cursor:pointer}.file input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;padding:0}.file::before{content:none}.file:focus-within{outline:2px solid var(--acc);outline-offset:2px}.off{opacity:.5}

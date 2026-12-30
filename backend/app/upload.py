@@ -1,5 +1,5 @@
 """The Upload screen: work out which file it is, show what it would change, then load it with the same code as load.py."""
-import hashlib, os, secrets, tempfile, threading, time, uuid, zipfile
+import hashlib, io, os, secrets, tempfile, threading, time, uuid, zipfile
 
 import openpyxl
 import psycopg
@@ -142,7 +142,29 @@ def detect(path):
             if any("CIN / Entity ID" in r for r in ws.iter_rows(max_row=10, values_only=True)):
                 check_sheet(ws, "CIN / Entity ID", [h for _, h, _ in load.FIELDS], KINDS["master"])
                 return "master"
-        fail("This does not look like the master, funding, IPO or CODISSIA file")
+        fail("This does not look like the master, funding, IPO or CODISSIA file. For any other list, use “Any other list” below.")
+    finally:
+        wb.close()
+
+
+def known(blob):
+    """The name of the kind if this is one of the four files, even one with a column missing. None for anything else."""
+    if blob[:2] != b"PK":
+        return None
+    try:
+        wb = openpyxl.load_workbook(io.BytesIO(blob), read_only=True, data_only=True)
+    except Exception:
+        return None
+    try:
+        names = set(wb.sheetnames)
+        if "CODISSIA FINANCIALS" in names:
+            return KINDS["codissia"]
+        if {"Companies", "Funding Rounds"} <= names:
+            return KINDS["funding"]
+        if names & {"SME IPO", "MAINBOARD IPO"}:
+            return KINDS["ipo"]
+        need = {h for _, h, _ in load.FIELDS}
+        return next((KINDS["master"] for ws in wb.worksheets if any(len(need & set(r)) > 15 for r in ws.iter_rows(max_row=10, values_only=True))), None)
     finally:
         wb.close()
 

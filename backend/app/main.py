@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 from psycopg.types.json import Jsonb
-from . import auth, compare, data, rules, upload
+from . import auth, compare, data, imports, rules, upload
 import load
 from .db import cut_off, read, tx, next_version
 
@@ -653,12 +653,8 @@ def delete_view(vid: int, u=Depends(auth.user)):
 # ---------- admin ----------
 @app.post("/api/admin/upload")
 async def upload_preview(request: Request, name: str, u=Depends(auth.admin)):
-    blob = bytearray()
-    async for chunk in request.stream():
-        blob += chunk
-        if len(blob) > upload.MAX_BYTES:
-            bad("That file is over 100 MB", 413)
-    return await run_in_threadpool(upload.preview, bytes(blob), name, u["email"])
+    blob = await whole(request, upload.MAX_BYTES, "That file is over 100 MB")
+    return await run_in_threadpool(upload.preview, blob, name, u["email"])
 
 
 @app.post("/api/admin/upload/{token}")
@@ -684,6 +680,50 @@ def upload_undo(uid: int, u=Depends(auth.admin)):
     out = upload.undo(uid, u["email"])
     data.invalidate()
     return out
+
+
+# ---------- any other list: match its columns ----------
+async def whole(request, most, words):
+    blob = bytearray()
+    async for chunk in request.stream():
+        blob += chunk
+        if len(blob) > most:
+            bad(words, 413)
+    return bytes(blob)
+
+
+@app.get("/api/admin/import/template")
+def import_template(u=Depends(auth.admin)):
+    return workbook("Companies", ["Company name", "CIN", "District", "City", "Email", "Website", "Sector", "Revenue (₹ Cr)", "Net profit (₹ Cr)",
+                                  "EBITDA (₹ Cr)", "Year of figures", "Employees"], [], "company-list-template.xlsx")
+
+
+@app.post("/api/admin/import")
+async def import_open(request: Request, name: str, u=Depends(auth.admin)):
+    blob = await whole(request, imports.MAX_BYTES, "That file is over 20 MB. Save only the sheet you need as a new file.")
+    return await run_in_threadpool(imports.start, blob, name, u["email"], upload.known(blob), clean)
+
+
+@app.post("/api/admin/import/{token}/look")
+def import_look(token: str, body: dict = Body(...), u=Depends(auth.admin)):
+    """Another sheet, or another row as the headings."""
+    heading = body.get("heading")
+    if heading is not None and (not isinstance(heading, int) or not 0 <= heading <= 15):
+        bad("Choose one of the first 15 rows")
+    item = imports.mine(token, u["email"])
+    sheet = body.get("sheet")
+    return imports.look(item, sheet if sheet != item["sheet"] else None, heading if heading is not None else item["heading"] if sheet in (None, item["sheet"]) else None)
+
+
+@app.post("/api/admin/import/{token}/read")
+def import_read(token: str, body: dict = Body(...), u=Depends(auth.admin)):
+    return imports.read(imports.mine(token, u["email"]), body.get("match"), body.get("year") or "")
+
+
+@app.delete("/api/admin/import/{token}")
+def import_close(token: str, u=Depends(auth.admin)):
+    imports.drop(token, u["email"])
+    return {"ok": True}
 
 
 @app.get("/api/admin/uploads")
