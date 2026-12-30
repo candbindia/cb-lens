@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 from psycopg.types.json import Jsonb
-from . import auth, compare, data, imports, rules, upload
+from . import auth, compare, data, imports, matching, rules, upload
 import load
 from .db import cut_off, read, tx, next_version
 
@@ -718,6 +718,12 @@ def import_look(token: str, body: dict = Body(...), u=Depends(auth.admin)):
 @app.post("/api/admin/import/{token}/read")
 def import_read(token: str, body: dict = Body(...), u=Depends(auth.admin)):
     return imports.read(imports.mine(token, u["email"]), body.get("match"), body.get("year") or "")
+
+
+@app.post("/api/admin/import/{token}/find")
+def import_find(token: str, body: dict = Body(...), u=Depends(auth.admin)):
+    """Which of these companies we have, and what the person decided about the unclear ones. Nothing is saved."""
+    return matching.find(imports.mine(token, u["email"]), body)
 
 
 @app.delete("/api/admin/import/{token}")

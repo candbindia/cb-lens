@@ -4,10 +4,11 @@
   import { api } from '../lib/api.js'
   import { toast } from '../lib/state.svelte.js'
   import { num, money, fy, date } from '../lib/format.js'
+  import ImportFind from './ImportFind.svelte'
   import YearPick from './YearPick.svelte'
   let { open = $bindable(false) } = $props()
 
-  let file = $state.raw(null), match = $state([]), year = $state(''), result = $state.raw(null), error = $state(''), working = $state(''), input = $state(), at = $state(0), turn = 0, timer
+  let file = $state.raw(null), match = $state([]), year = $state(''), result = $state.raw(null), error = $state(''), working = $state(''), input = $state(), at = $state(0), finding = $state(false), stale = $state(false), turn = 0, timer
   const YEARLY = ['revenue', 'profit', 'ebitda']
   function take(f) {
     file = f; open = true; at = 0; result = null; year = f.year
@@ -20,7 +21,7 @@
   }
   const choose = f => f && run(`Reading ${f.name}. Nothing is saved.`, async () => take(await api('/admin/import?name=' + encodeURIComponent(f.name), 'POST', f)))
   const look = how => run('Reading again.', async () => take(await api(`/admin/import/${file.token}/look`, 'POST', { sheet: file.sheet, ...how })))
-  function shut() { file = null; result = null; open = false }
+  function shut() { finding = false; file = null; result = null; open = false }
   function close() { api('/admin/import/' + file.token, 'DELETE').catch(() => {}); shut() }
   async function template() {
     try { const a = document.createElement('a'); a.href = URL.createObjectURL(await api('/admin/import/template', 'GET', null, true)); a.download = 'company-list-template.xlsx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000) } catch (e) { toast(e.message) }
@@ -33,10 +34,10 @@
   $effect(() => {
     if (!file) return
     const body = { match: match.filter(m => m.field).map(({ i, field, unit }) => ({ i, field, unit })), year: asksYear ? year : '' }, token = file.token
-    clearTimeout(timer)
+    clearTimeout(timer); stale = true
     timer = setTimeout(async () => {
       const mine = ++turn
-      try { const r = await api(`/admin/import/${token}/read`, 'POST', body); if (mine === turn && file?.token === token) { result = r; error = ''; if (untrack(() => at) >= (r.preview?.length ?? 0)) at = 0 } }
+      try { const r = await api(`/admin/import/${token}/read`, 'POST', body); if (mine === turn && file?.token === token) { result = r; stale = false; error = ''; if (untrack(() => at) >= (r.preview?.length ?? 0)) at = 0 } }
       catch (e) { if (mine === turn) { error = e.message; if (e.status === 410) shut() } }
     }, 250)
     return () => clearTimeout(timer)
@@ -53,8 +54,10 @@
       <span class="mut">Any Excel or CSV file of companies, such as an event or client list. You match its columns to ours.</span>
       <button class="link end" onclick={template}>Download a blank template</button></div>
     {#if working}<p role="status" class="say">{working}</p>{/if}{#if error}<p class="note bad" role="alert">{error}</p>{/if}</section>
+{:else if finding}
+  <ImportFind {file} fields={result.fields} {say} onback={() => finding = false} onclose={close} onlost={m => { shut(); error = m }} />
 {:else}
-  <div class="top"><h1>Match columns</h1><span class="mut nm">{file.filename}, {rows(file.rows)}</span><span class="grow"></span><button class="btn" onclick={close}>Close this file</button></div>
+  <div class="top"><h1>Match columns</h1><span class="mut nm">{file.filename}, {rows(file.rows)}</span><span class="grow"></span><button class="btn" onclick={close}>Close this file</button><button class="btn primary" disabled={!result?.ready || stale} onclick={() => { finding = true; document.querySelector('main')?.scrollTo(0, 0) }}>Next: find the companies</button></div>
   <div class="pickrow">
     {#if file.sheets.length > 1}<label>Sheet <select value={file.sheet} disabled={!!working} onchange={e => look({ sheet: e.target.value })}>{#each file.sheets as s}<option>{s}</option>{/each}</select></label>{/if}
     <label class="heads">Column names are in <select value={file.heading} disabled={!!working} onchange={e => look({ heading: +e.target.value })}>
@@ -89,7 +92,7 @@
       {#if result.unusable.count}<details><summary><span><b>{rows(result.unusable.count)}</b> can’t be used</span></summary><ul>{#each result.unusable.rows as x}<li>Row {num(x.row)}: {x.why}</li>{/each}</ul>{#if result.unusable.count > result.unusable.rows.length}<p class="mut">First {result.unusable.rows.length} shown.</p>{/if}</details>{/if}
       {#if result.twice.count}<details><summary><span><b>{num(result.twice.count)} {result.twice.count === 1 ? 'company' : 'companies'}</b> listed more than once</span></summary><ul>{#each result.twice.rows as x}<li>{x.name}: rows {x.rows.map(num).join(', ')}</li>{/each}</ul></details>{/if}
       {#if result.read_as.length}<details><summary><span><b>Other spellings</b> the app understood, {num(result.read_as.reduce((a, x) => a + x.count, 0))} cells</span></summary><ul>{#each result.read_as as x}<li>{x.head}: {x.from.join(', ')} → <b>{x.to}</b></li>{/each}</ul></details>{/if}</div></section>{/if}
-    <p class="mut">Nothing from this file has been saved. Checking which companies you already have, and saving, come in the next updates.</p>
+    <p class="mut">Nothing from this file has been saved.</p>
   {:else if !error}<p class="mut" role="status">Reading the list…</p>{/if}
 {/if}
 

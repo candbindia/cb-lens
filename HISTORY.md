@@ -2,6 +2,15 @@
 
 Newest changes are at the top. "Admin" means only people with the Admin role see it.
 
+## 18. Import any list, part 2: find the companies
+- After matching columns, **Next: find the companies** sorts the list into: Already have, New, Not sure, Rows disagree, New without a CIN, and Outside Tamil Nadu.
+- A CIN decides. Without one, a name counts only when it is the same and the district doesn't say otherwise. Short forms such as Engg, M/s. and K.V.R. are understood.
+- Anything less is **Not sure**: pick one of up to five likely companies, search for another, say it is none of them, or leave it out. Every choice can be undone.
+- A CIN of ours under a very different name, or our name under another CIN, is asked too.
+- When the list has a company twice, rows that agree are put together. If they disagree, you pick the row.
+- **Nothing is saved yet.** That is part 3.
+- `backend/app/matching.py` does the finding, `tests/test_matching.py` checks it.
+
 ## 17. Import any list, part 1: match columns
 - **Any other list** on the Upload page takes any Excel or CSV file of companies, up to 20 MB and 20,000 rows. Admins only.
 - The app finds the row with the column names and suggests where each column goes. It says **Sure** or **Please check**, and every suggestion can be changed.
