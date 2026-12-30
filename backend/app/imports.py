@@ -1,6 +1,6 @@
 """Import any list, first part: open a file, match its columns to ours, and show how each value will be read.
 Nothing is saved here. The rule: flexible about layout, strict about meaning, and never guess silently."""
-import csv, datetime as dt, difflib, io, re, secrets, statistics, threading, time, zipfile
+import csv, datetime as dt, difflib, hashlib, io, re, secrets, statistics, threading, time, zipfile
 from collections import Counter
 
 import openpyxl
@@ -333,7 +333,7 @@ def start(blob, filename, who, known_kind, clean):
     if known_kind:
         fail(f"This is the {known_kind} file. Use “Choose a file” in the first box: it needs no matching.")
     known = known_values()
-    item = {"blob": bytes(blob), "filename": filename[:200], "token": secrets.token_urlsafe(16), "at": time.time(), "known": known, "reader": Reader(known, clean)}
+    item = {"blob": bytes(blob), "filename": filename[:200], "token": secrets.token_urlsafe(16), "hash": hashlib.sha256(blob).hexdigest(), "at": time.time(), "known": known, "reader": Reader(known, clean)}
     out = look(item)
     with _lock:
         for k in [k for k, v in pending.items() if time.time() - v["at"] > KEEP_FOR]:
@@ -373,11 +373,12 @@ def look(item, sheet=None, heading=None):
     team = item["known"]["team"]
     guess(cols, item["reader"], team)
     item["heading"], item["cols"] = heading, {c["i"]: c for c in cols}
+    last = as_last_time(item, cols, team)
     years = {c["year"] for c in cols if c["field"] in YEARLY}
     year = years.pop() if len(years) == 1 else None
     return {"token": item["token"], "filename": item["filename"], "sheets": item["sheets"], "sheet": item["sheet"], "heading": heading,
             "tops": [" | ".join(as_text(v) for v in r if not blank(v))[:90] for r in rows[:15]],
-            "rows": sum(any(not blank(v) for v in r) for r in body), "left_out": [c["head"] for c in left_out],
+            "rows": sum(any(not blank(v) for v in r) for r in body), "left_out": [c["head"] for c in left_out], "last": last,
             "year": f"{year}-03-31" if year and dt.date(year, 3, 31) <= dt.date.today() else "",
             "fields": [{"key": k, "label": l, "money": kind == "money"} for k, (l, kind) in FIELDS.items()] + [{"key": "custom." + t["key"], "label": t["label"], "team": True} for t in team],
             "units": [{"size": k, "label": v} for k, v in UNITS.items()],
@@ -385,6 +386,21 @@ def look(item, sheet=None, heading=None):
                          "field": c["field"], "sure": c["sure"], "note": c["note"], "unit": c["unit"],
                          # cells that say “12 Cr” need no unit chosen
                          "plain": any(not (isinstance(v, str) and unit_of(v)) and load.num(v) is not None for v in c["values"])} for c in cols]}
+
+
+def as_last_time(item, cols, team):
+    """A list with the same columns was saved before: start with the same matches. Units written in a column name still come first."""
+    from .saving import heads
+    with looking() as c:
+        r = c.execute("select match, who, at from cbci.import_match where heads=%s", (heads(item),)).fetchone()
+    if not r or len({plain(c["head"]) for c in cols}) != len(cols):
+        return None
+    ours = {*FIELDS, *("custom." + t["key"] for t in team)}
+    for c in cols:
+        field, unit = r["match"].get(plain(c["head"]), ["", None])
+        c["field"], c["sure"], c["note"] = field if field in ours and c["values"] else "", False, ""
+        c["unit"] = c["unit"] or (unit if unit in UNITS else None)
+    return {"who": r["who"], "at": r["at"].isoformat()}
 
 
 def read(item, match, year=""):
@@ -456,7 +472,8 @@ def read(item, match, year=""):
             told.add(tuple(rows))
             first = next(x for x in out if x["row"] == rows[0])
             twice.append({"name": first.get("name") or first["cin"], "rows": rows})
-    item["read"] = out
+    item["read"], item["unusable"] = out, unusable
+    item["matched"] = {plain(c["head"]): [next((f for x, f, *_ in use if x is c), ""), next((u for x, _, _, u, _ in use if x is c), None)] for c in cols.values()}
     shown = [f for f in order if any(f in x for x in out)]
     cut = lambda xs, n=30: xs[:n]
     return {"needs": [], "ready": len(out), "fields": [{"key": f, "label": label_of(f, team), "money": f in FIELDS and FIELDS[f][1] == "money"} for f in shown],

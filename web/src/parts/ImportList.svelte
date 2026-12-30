@@ -5,10 +5,11 @@
   import { toast } from '../lib/state.svelte.js'
   import { num, money, fy, date } from '../lib/format.js'
   import ImportFind from './ImportFind.svelte'
+  import ImportSave from './ImportSave.svelte'
   import YearPick from './YearPick.svelte'
-  let { open = $bindable(false) } = $props()
+  let { open = $bindable(false), onsaved } = $props()
 
-  let file = $state.raw(null), match = $state([]), year = $state(''), result = $state.raw(null), error = $state(''), working = $state(''), input = $state(), at = $state(0), finding = $state(false), stale = $state(false), turn = 0, timer
+  let file = $state.raw(null), match = $state([]), year = $state(''), result = $state.raw(null), error = $state(''), working = $state(''), input = $state(), at = $state(0), finding = $state(false), saving = $state(false), stale = $state(false), turn = 0, timer
   const YEARLY = ['revenue', 'profit', 'ebitda']
   function take(f) {
     file = f; open = true; at = 0; result = null; year = f.year
@@ -21,7 +22,7 @@
   }
   const choose = f => f && run(`Reading ${f.name}. Nothing is saved.`, async () => take(await api('/admin/import?name=' + encodeURIComponent(f.name), 'POST', f)))
   const look = how => run('Reading again.', async () => take(await api(`/admin/import/${file.token}/look`, 'POST', { sheet: file.sheet, ...how })))
-  function shut() { finding = false; file = null; result = null; open = false }
+  function shut() { finding = saving = false; file = null; result = null; open = false }
   function close() { api('/admin/import/' + file.token, 'DELETE').catch(() => {}); shut() }
   async function template() {
     try { const a = document.createElement('a'); a.href = URL.createObjectURL(await api('/admin/import/template', 'GET', null, true)); a.download = 'company-list-template.xlsx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000) } catch (e) { toast(e.message) }
@@ -54,8 +55,10 @@
       <span class="mut">Any Excel or CSV file of companies, such as an event or client list. You match its columns to ours.</span>
       <button class="link end" onclick={template}>Download a blank template</button></div>
     {#if working}<p role="status" class="say">{working}</p>{/if}{#if error}<p class="note bad" role="alert">{error}</p>{/if}</section>
+{:else if saving}
+  <ImportSave {file} {say} onback={() => saving = false} onclose={close} onlost={m => { shut(); error = m }} onsaved={() => { shut(); onsaved?.() }} />
 {:else if finding}
-  <ImportFind {file} fields={result.fields} {say} onback={() => finding = false} onclose={close} onlost={m => { shut(); error = m }} />
+  <ImportFind {file} fields={result.fields} {say} onback={() => finding = false} onnext={() => { saving = true; document.querySelector('main')?.scrollTo(0, 0) }} onclose={close} onlost={m => { shut(); error = m }} />
 {:else}
   <div class="top"><h1>Match columns</h1><span class="mut nm">{file.filename}, {rows(file.rows)}</span><span class="grow"></span><button class="btn" onclick={close}>Close this file</button><button class="btn primary" disabled={!result?.ready || stale} onclick={() => { finding = true; document.querySelector('main')?.scrollTo(0, 0) }}>Next: find the companies</button></div>
   <div class="pickrow">
@@ -63,6 +66,7 @@
     <label class="heads">Column names are in <select value={file.heading} disabled={!!working} onchange={e => look({ heading: +e.target.value })}>
       {#each file.tops as t, i}<option value={i + 1}>Row {i + 1}{t ? ': ' + t : ' (empty)'}</option>{/each}<option value={0}>No row, the list has no column names</option></select></label></div>
   {#if error}<p class="note bad" role="alert">{error}</p>{/if}
+  {#if file.last}<p class="note">A list with these columns was saved before, so they are matched the way they were on {date(file.last.at)}. Check the units.</p>{/if}
   {#if file.left_out.length}<p class="note hot">Only the first 60 columns are shown. Not shown: {file.left_out.slice(0, 5).join(', ')}{file.left_out.length > 5 ? ` and ${file.left_out.length - 5} more` : ''}.</p>{/if}
 
   <section class="box flush"><table class="plain match"><thead><tr><th>In your file</th><th>Example</th><th>Goes to</th><th>Check</th></tr></thead><tbody>
@@ -72,7 +76,7 @@
       <td><select aria-label="{c.head} goes to" bind:value={m.field} onchange={() => m.mine = true} disabled={!c.filled}><option value="">Don’t use</option>
         <optgroup label="Company details">{#each file.fields.filter(f => !f.team) as f (f.key)}<option value={f.key}>{f.label}</option>{/each}</optgroup>
         {#if file.fields.some(f => f.team)}<optgroup label="Your team columns">{#each file.fields.filter(f => f.team) as f (f.key)}<option value={f.key}>{f.label}</option>{/each}</optgroup>{/if}</select></td>
-      <td><div class="chk">{#if m.field && match.some(o => o !== m && o.field === m.field)}<span class="tag bad">Used twice</span>{:else if m.field && !m.mine}{#if c.sure}<span class="tag good">Sure</span>{:else}<span class="tag hot">Please check</span>{/if}{/if}
+      <td><div class="chk">{#if m.field && match.some(o => o !== m && o.field === m.field)}<span class="tag bad">Used twice</span>{:else if m.field && !m.mine}{#if file.last}<span class="tag blue">As last time</span>{:else if c.sure}<span class="tag good">Sure</span>{:else}<span class="tag hot">Please check</span>{/if}{/if}
         {#if cash && c.plain}<label>Amounts in <select aria-label="Unit for {c.head}" class:want={!m.unit} bind:value={m.unit}><option value={null}>Choose unit</option>{#each file.units as u}<option value={u.size}>{u.label}</option>{/each}</select></label>{/if}
         {#if cash && result?.medians?.[c.i] !== undefined}<span>Middle value {money(result.medians[c.i])}</span>{/if}
         {#if !m.field && !m.mine && c.note}<span class="mut">{c.note}</span>{/if}</div></td></tr>{/if}{/each}</tbody></table></section>
@@ -100,7 +104,7 @@
   h3{margin:0 0 8px}.pickrow{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}.pickrow label:not(.btn){display:flex;gap:8px;align-items:center;min-width:0}.heads{max-width:100%}.heads select{width:min(420px,100%)}
   .file{position:relative;cursor:pointer}.file input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;padding:0}.file:focus-within{outline:2px solid var(--acc);outline-offset:2px}.off{opacity:.5}.end{margin-left:auto}
   p{max-width:80ch;margin:10px 0 0}ul{padding-left:18px;margin:4px 0 0}.say{font-weight:600}.nm{overflow-wrap:anywhere}
-  .note{border-radius:4px;padding:11px 14px;overflow-wrap:anywhere;margin:0;max-width:none}.note.hot{background:var(--hot-bg);color:#5E2C0A}.note.bad{background:var(--bad-bg);color:#6B2412;font-weight:600}.box .note{margin-top:10px}
+  .note{border-radius:4px;padding:11px 14px;overflow-wrap:anywhere;margin:0;max-width:none}.note{background:var(--soft)}.note.hot{background:var(--hot-bg);color:#5E2C0A}.note.bad{background:var(--bad-bg);color:#6B2412;font-weight:600}.box .note{margin-top:10px}
   .flush{padding:0;overflow:clip}.match td{vertical-align:top}.match th:nth-child(1){width:22%}.match th:nth-child(2){width:23%}.match th:nth-child(3){width:23%}.match small,.ex span{display:block}.match b,.ex span{overflow-wrap:anywhere}.match select{width:100%}
   .unused b{font-weight:500;color:var(--mut)}.ex{color:var(--mut)}.chk{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;min-height:36px}.chk label{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;min-width:0;max-width:100%}.chk select{width:auto;max-width:100%}.want{border-color:#B5541C;box-shadow:0 0 0 1px #B5541C}.tag.bad{background:var(--bad-bg);color:#8A2E16}
   .yr{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}

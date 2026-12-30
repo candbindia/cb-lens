@@ -6,7 +6,7 @@
   import { toast } from '../lib/state.svelte.js'
   import { num, money } from '../lib/format.js'
   import Skeleton from './Skeleton.svelte'
-  let { file, fields, say, onback, onclose, onlost } = $props()
+  let { file, fields, say, onback, onnext, onclose, onlost } = $props()
 
   const TABS = [['unsure', 'Not sure'], ['twice', 'Rows disagree'], ['have', 'Already have'], ['new', 'New'], ['nocin', 'New, no CIN'], ['outside', 'Outside Tamil Nadu'], ['skipped', 'Left out']]
   const SAYS = { unsure: 'Pick the right company, or say it is none of these.', twice: 'The list has these companies more than once, with different values. Pick the row to use.', have: 'These are in the app already.',
@@ -41,7 +41,7 @@
 {#snippet finder(row)}<div class="finder"><input type="search" placeholder="Type a company name or CIN" aria-label="Find the company" bind:value={q}>
   {#each hits as c (c.id)}{@render choice(c, row)}{:else}{#if q.trim().length > 1}<p class="mut">No company matches.</p>{/if}{/each}</div>{/snippet}
 
-<div class="top"><h1>Find the companies</h1><span class="mut nm">{file.filename}</span><span class="grow"></span><button class="btn" onclick={onback}>‹ Match columns</button><button class="btn" onclick={onclose}>Close this file</button></div>
+<div class="top"><h1>Find the companies</h1><span class="mut nm">{file.filename}</span><span class="grow"></span><button class="btn" onclick={onback}>‹ Match columns</button><button class="btn" onclick={onclose}>Close this file</button><button class="btn primary" disabled={!r || busy || !(r.counts.have + r.counts.new)} onclick={onnext}>Next: check and save</button></div>
 {#if error}<div class="note bad" role="alert"><p>{error}</p><button class="btn" onclick={() => ask({})}>Try again</button></div>
 {:else if !r}<div class="box"><p role="status">Looking for each company in the app. A long list can take half a minute.</p><Skeleton rows={6} /></div>
 {:else}
@@ -68,7 +68,7 @@
     {#if r.counts[r.group] > r.page}<div class="pages"><span class="mut">{num(r.start + 1)} to {num(r.start + r.entries.length)} of {num(r.counts[r.group])}</span><button class="btn" disabled={busy || !r.start} onclick={() => ask({ group: r.group, start: r.start - r.page })}>‹ Earlier</button><button class="btn" disabled={busy || r.start + r.page >= r.counts[r.group]} onclick={() => ask({ group: r.group, start: r.start + r.page })}>Next ›</button></div>{/if}
     {#if !total}<p class="pad">No companies to show.</p>{/if}
   </section>
-  <p class="mut" role="status">{open ? `${num(open)} still ${open === 1 ? 'needs' : 'need'} you.` : 'Everything is settled.'} Nothing from this file has been saved. Saving comes in the next update.</p>
+  <p class="mut" role="status">{open ? `${num(open)} still ${open === 1 ? 'needs' : 'need'} you.` : 'Everything is settled.'} {open ? 'You can go on without them, and they are left out.' : ''} Nothing from this file has been saved.</p>
 {/if}
 
 <style>

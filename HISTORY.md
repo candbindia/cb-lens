@@ -2,13 +2,24 @@
 
 Newest changes are at the top. "Admin" means only people with the Admin role see it.
 
+## 19. Import any list, part 3: check and save
+- **Next: check and save** shows every change, old value and new, before anything is saved.
+- **Keep ours** (the usual choice) only fills in blanks and adds new companies. **Use the list's** also replaces different values.
+- Either way: a blank never erases, a company's legal name never changes, and what your team typed stays. With "Use the list's", the list's value for those goes to Differences, team columns included.
+- Revenue, profit, EBITDA and their year move together. Older figures, figures without a year, and a part of a newer year don't replace ours. A rounded ₹12.4 Cr counts as the same as our exact figure.
+- New emails are added to ours. Amounts more than ten times off are pointed out, because that often means the wrong unit.
+- New companies need a CIN and a name. Year started and type come from the CIN if the list doesn't give them; the status is "Not known" unless the list has it.
+- Rows that aren't saved can be downloaded with the reason.
+- **Undo last upload** takes back the whole list, and leaves anything your team changed since. As before, only the latest upload can be undone.
+- The next list with the same columns starts with the same matches.
+- `backend/app/saving.py` does the saving, `tests/test_saving.py` checks it. A new table `cbci.import_match` is made by itself when the app starts.
+
 ## 18. Import any list, part 2: find the companies
 - After matching columns, **Next: find the companies** sorts the list into: Already have, New, Not sure, Rows disagree, New without a CIN, and Outside Tamil Nadu.
 - A CIN decides. Without one, a name counts only when it is the same and the district doesn't say otherwise. Short forms such as Engg, M/s. and K.V.R. are understood.
 - Anything less is **Not sure**: pick one of up to five likely companies, search for another, say it is none of them, or leave it out. Every choice can be undone.
 - A CIN of ours under a very different name, or our name under another CIN, is asked too.
 - When the list has a company twice, rows that agree are put together. If they disagree, you pick the row.
-- **Nothing is saved yet.** That is part 3.
 - `backend/app/matching.py` does the finding, `tests/test_matching.py` checks it.
 
 ## 17. Import any list, part 1: match columns
@@ -18,7 +29,7 @@ Newest changes are at the top. "Admin" means only people with the Admin role see
 - The year of the figures comes from a name such as "Turnover FY25". With several years, the newest is used.
 - It shows how each row is read, what can't be read and why, other spellings it understood (Kovai is Coimbatore), and companies listed twice.
 - A blank template can be downloaded.
-- **Nothing is saved yet.** Finding companies you already have, and saving with undo, are the next two parts. The open file is kept in the server's memory for two hours, so choose it again after an update.
+- The open file is kept in the server's memory for two hours, so choose it again after an update.
 - `backend/app/imports.py` does the reading, `tests/test_import.py` checks it.
 
 ## 16. Faster, and it shows when you are waiting

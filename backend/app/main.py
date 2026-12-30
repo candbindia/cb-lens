@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 from psycopg.types.json import Jsonb
-from . import auth, compare, data, imports, matching, rules, upload
+from . import auth, compare, data, imports, matching, rules, saving, upload
 import load
 from .db import cut_off, read, tx, next_version
 
@@ -361,8 +361,8 @@ def remove_company(cid: int, u=Depends(auth.admin)):
     with tx() as c:
         v = next_version(c)
         r = company_or_404(c, cid, lock=True)
-        if r["source"] != "team":
-            bad("Only companies your team added by hand can be removed. This one is in your files.")
+        if r["source"] not in ("team", "list"):
+            bad("Only companies your team added, by hand or from a list, can be removed. This one is in your files.")
         whole = c.execute("select to_jsonb(x) j from cbci.company x where id=%s", (cid,)).fetchone()["j"]
         c.execute("delete from cbci.conflict where company_id=%s", (cid,))
         c.execute("delete from cbci.codissia where company_id=%s and source='team'", (cid,))
@@ -726,6 +726,27 @@ def import_find(token: str, body: dict = Body(...), u=Depends(auth.admin)):
     return matching.find(imports.mine(token, u["email"]), body)
 
 
+@app.post("/api/admin/import/{token}/preview")
+def import_preview(token: str, body: dict = Body(...), u=Depends(auth.admin)):
+    """Every change this list would make. Nothing is saved."""
+    return saving.preview(imports.mine(token, u["email"]), body.get("mode"))
+
+
+@app.post("/api/admin/import/{token}/leftout")
+def import_left_out(token: str, body: dict = Body(...), u=Depends(auth.admin)):
+    head, rows = saving.left_out(imports.mine(token, u["email"]), body.get("mode") or "fill")
+    return workbook("Not saved", head, rows, "rows-not-saved.xlsx")
+
+
+@app.post("/api/admin/import/{token}/save")
+def import_save(token: str, body: dict = Body(...), u=Depends(auth.admin)):
+    if body.get("mode") not in ("fill", "replace"):
+        bad("Choose how to use the list")
+    out = saving.save(imports.mine(token, u["email"]), body["mode"], body.get("mark"), u["email"])
+    imports.drop(token, u["email"])
+    return out
+
+
 @app.delete("/api/admin/import/{token}")
 def import_close(token: str, u=Depends(auth.admin)):
     imports.drop(token, u["email"])
@@ -805,8 +826,10 @@ def settle_one(c, x, use, v, u):
     if use == "file":
         company_or_404(c, x["company_id"], lock=True)
         f, val = x["field"], x["file_value"]
-        c.execute(f'update cbci.company set "{f}"=%s, overrides=array_remove(overrides,%s), version=%s where id=%s',
-                  (val, f, v, x["company_id"]))
+        if f.startswith("custom."):   # a team column, asked about by a list
+            c.execute("update cbci.company set custom=custom || jsonb_build_object(%s::text, %s::jsonb), version=%s where id=%s", (f[7:], Jsonb(val), v, x["company_id"]))
+        else:
+            c.execute(f'update cbci.company set "{f}"=%s, overrides=array_remove(overrides,%s), version=%s where id=%s', (val, f, v, x["company_id"]))
         c.execute("insert into cbci.history(company_id,field,old,new,user_email) values(%s,%s,%s,%s,%s)",
                   (x["company_id"], f, Jsonb(x["team_value"]), Jsonb(val), u["email"]))
     c.execute("delete from cbci.conflict where id=%s", (x["id"],))

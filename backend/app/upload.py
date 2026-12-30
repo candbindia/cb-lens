@@ -10,7 +10,7 @@ import load
 from .db import read, tx, next_version
 
 MAX_BYTES = 100 * 1024 * 1024
-KINDS = {"master": "Master database", "funding": "Funding rounds", "ipo": "SME and Mainboard IPO listings", "codissia": "CODISSIA workbook"}
+KINDS = {"master": "Master database", "funding": "Funding rounds", "ipo": "SME and Mainboard IPO listings", "codissia": "CODISSIA workbook", "list": "Any other list"}
 IPO_COLUMNS = ["COMPANY", "LISTING YR", "LOCATION", "STATE", "SECTOR", "SUB SECTOR", "APOLLO SECTOR", "IPO SIZE (CR)", "P/E RATIO", "MERCHANT BANKER"]
 # sheet -> (the column that marks its heading row, the columns the loader reads)
 SHEETS = {
@@ -42,9 +42,9 @@ busy = threading.Lock()      # one preview or load at a time
 
 
 # tables a load empties and fills again
-REPLACED = {"master": ["conflict"], "funding": ["investment", "funding_round", "funded_company"], "ipo": ["ipo_listing"], "codissia": []}
+REPLACED = {"master": ["conflict"], "funding": ["investment", "funding_round", "funded_company"], "ipo": ["ipo_listing"], "codissia": [], "list": []}
 # tables a load changes row by row
-MERGED = {"master": ["company"], "funding": ["company"], "ipo": [], "codissia": ["company", "codissia"]}
+MERGED = {"master": ["company"], "funding": ["company"], "ipo": [], "codissia": ["company", "codissia"], "list": ["company"]}
 # files that hold a whole list. "add" keeps the older rows, "replace" removes them.
 LISTS = {"funding": ["funded_company", "funding_round", "investment"], "ipo": ["ipo_listing"]}
 # what makes a row in the file the same row as one we have. The file's version wins.
@@ -356,6 +356,20 @@ def put_back(c, t, uid, version):
         for k in after:
             if k in SKIP or before.get(k) == after[k]:
                 continue
+            if k == "custom":   # team columns one by one, so a note typed since doesn't hold back the others
+                custom = dict(cur[k])
+                for key in {*before[k], *after[k]}:
+                    if before[k].get(key) == after[k].get(key):
+                        continue
+                    if custom.get(key) != after[k].get(key):
+                        kept_values += 1
+                    elif key in before[k]:
+                        custom[key] = before[k][key]
+                    else:
+                        custom.pop(key, None)
+                before = {**before, k: custom}
+                fields.append(k)
+                continue
             edited = cur[k] != after[k] or (k in cur.get("overrides", []) and k not in before.get("overrides", []))
             if edited:
                 kept_values += 1
@@ -396,6 +410,9 @@ def undo(uid, who):
             old = c.execute("select replaced from cbci.upload where id=%s", (uid,)).fetchone()["replaced"] or {}
             for t in REPLACED[kind]:   # emptied first, so added companies can be removed
                 c.execute(f"delete from cbci.{t}")
+            if kind == "list":
+                from .saving import undo_clashes
+                undo_clashes(c, old)
             kept_values, kept_rows = 0, []
             for t in sorted(MERGED[kind], key=lambda t: t != "codissia"):   # codissia rows point at companies
                 values, rows = put_back(c, t, uid, version)

@@ -62,6 +62,8 @@ create table if not exists cbci.undo_row(
   id serial primary key, upload_id int not null, tbl text not null, row_id int not null, before jsonb, after jsonb not null);
 -- companies added by hand have source 'team'; a removed one is remembered here, so every open screen drops it
 create table if not exists cbci.removed(company_id int primary key, version bigint not null);
+-- how the columns of a list were matched, so the next file with the same columns starts that way
+create table if not exists cbci.import_match(heads text primary key, match jsonb not null, who text not null, at timestamptz not null default now());
 -- 'team' marks three-year figures typed in for a company that is not in the CODISSIA file
 alter table cbci.codissia add column if not exists source text not null default 'file';
 do $$ declare t text; begin

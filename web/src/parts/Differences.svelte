@@ -1,10 +1,11 @@
 <script>
   import { openProfile } from '../lib/state.svelte.js'
+  import { D } from '../lib/store.js'
   import { money, num, fy } from '../lib/format.js'
   let { data, call } = $props(), busy = $state(false)
   const NAMES = { name: 'Legal name', entity_type: 'Entity type', pin: 'PIN code', cap: 'Paid-up capital', profit: 'Net profit', ebitda: 'EBITDA', inc: 'Incorporated', subsectors: 'Sub-sectors', fin_date: 'Year of figures' }
   const YEARLY = ['revenue', 'profit', 'ebitda', 'fin_date']
-  const label = f => NAMES[f] || f[0].toUpperCase() + f.slice(1).replace(/_/g, ' ')
+  const label = f => f.startsWith('custom.') ? D.columns.find(c => c.key === f.slice(7))?.label || f.slice(7) : NAMES[f] || f[0].toUpperCase() + f.slice(1).replace(/_/g, ' ')
   const show = (f, v) => v === null || v === '' || v?.length === 0 ? 'Blank' : ['revenue', 'profit', 'ebitda', 'cap'].includes(f) ? money(v) : Array.isArray(v) ? v.join(', ') : f === 'fin_date' ? fy(v) : f === 'employees' ? num(+v) : String(v)
   let many = $derived(data.conflicts.length)
   async function one(x, use) { busy = true; await call('/admin/conflicts/' + x.id, 'POST', { use }, use === 'file' ? 'Changed to the file’s value' : 'Your team’s value stays'); busy = false }
