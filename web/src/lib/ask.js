@@ -16,10 +16,13 @@ const CANT = new Set(`big bigger large small smaller mid midsize medium tiny gro
 startup startups unicorn why how when whom because losing should will email phone contact website address news valuation funded funding investor investors unlisted listed ebitda margin margins profit profits loss losses capital equity`.split(/\s+/))
 // beside another business these add nothing: textile mills, gold shops, tea estates
 const FILL = new Set(['mill', 'shop', 'store', 'estate', 'farm', 'factory', 'work', 'plant', 'dealer', 'trader', 'export', 'exporter', 'developer', 'product', 'service', 'goods', 'item', 'operator', 'house', 'brand', 'outlet', 'processing', 'processor', 'supplier', 'chain', 'group', 'feed', 'trading', 'retail', 'tech'])
-const CR = { cr: 1, l: .01 }
-const A = String.raw`(\d+(?:\.\d+)?)\s*(thousand crores?|crores?|crs?\b|lakhs?|lacs?|l\b)?(?!\s*(?:%|percent|years?|yrs?|employees|people))`
-const about = String.raw`(?:(net profit|profit|ebitda|margin|paid[- ]?up capital|capital|equity(?: raised)?|funding|revenue|turnover|sales|valuation|debt|size)\s+(?:is |are |was |of |at )*)?`, after = String.raw`(?:\s*(?:in |of )?(net profit|profit|ebitda|margin|paid[- ]?up capital|capital|equity|funding|revenue|turnover|sales|valuation|debt)\b)?`
-const MORE = String.raw`(?:above|over|more than|greater than|bigger than|larger than|higher than|at ?least|minimum|min|exceeding|crossing|crossed|starting from|from|>=?)`, LESS = String.raw`(?:below|under|less than|lower than|smaller than|up ?to|at most|maximum|max|within|<=?)`
+// amounts: the unit in ₹ Crores, the figure it is about, and the words between the two
+const UNIT = String.raw`(?:thousand crores?|lakh crores?|crores?|crs?\b|lakhs?|lacs?|l\b|millions?|mn\b|billions?|bn\b)`
+const worth = u => /^thousand/.test(u) ? 1000 : /^lakh cr/.test(u) ? 1e5 : { c: 1, l: .01, m: .1, b: 100 }[u[0]]
+const A = String.raw`(\d+(?:\.\d+)?)\s*(${UNIT})?(?!\s*(?:%|percent|years?|yrs?|employees|people))`
+const FIGURE = String.raw`(authori[sz]ed (?:share )?capital|net profits?|profits?|ebitda|margins?|paid[- ]?up(?: share)?(?: capital| equity)?|share capital|capital|equity(?: raised)?|funding|revenues?|turnover|sales|valuation|debts?|loans?|net ?worth|assets|income|size)`
+const about = String.raw`(?:\b${FIGURE}\s+(?:(?:is|are|was|were|of|at|with|having|has|have|that|which|should|be|being|the|a|an|value|amount|figure|worth|by|in|=|-)\s+)*)?`, after = String.raw`(?:\s*(?:rupees |rs )?(?:in |of |as )?${FIGURE}\b)?`
+const MORE = String.raw`(?:above|over|(?:more|greater|bigger|larger|higher)(?: than)?|at ?least|minimum(?: of)?|min|exceeds|exceeding|crossing|crossed|starting from|from|>=?)`, LESS = String.raw`(?:below|under|(?:less|lower|smaller|lesser)(?: than)?|up ?to|at most|maximum(?: of)?|max|within|<=?)`
 const BORN = String.raw`(?:(?:which |that )?(?:were |was |are |is )?(?:started|founded|incorporated|registered|set up|established|formed|born)\s+)?`
 
 function near(a, b) {   // one letter wrong, missing or too many; two in a long name
@@ -31,12 +34,17 @@ function near(a, b) {   // one letter wrong, missing or too many; two in a long 
 }
 const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1)
 const year = new Date().getFullYear()
+const re = t => new RegExp(t, 'g')
 
 export function read(question) {
   const f = blankFilters(), says = [], left = [], topics = []
   let sort = ['revenue', true], known = 0, seq = ''
   let s = ' ' + question.toLowerCase().replace(/[“”"‘’?!;:()]/g, ' ').replace(/(\d),(?=\d)/g, '$1').replace(/₹|\brs\.?(?=\s*\d)|\binr\b/g, ' ').replace(/(\d)(cr|crores?|lakhs?|l)\b/g, '$1 $2').replace(/(\d)\s*\+/g, 'above $1').replace(/above (\d+)\s*(cr\w*|lakhs?|l)\b\s*\+/g, 'above $1 $2').replace(/\s+/g, ' ') + ' '
   s = s.replace(/(\d+(?:\.\d+)?) (cr|crores?|lakhs?) ?\+/g, 'above $1 $2').replace(/(\d+(?:\.\d+)?) (cr|crores?|lakhs?) (?:and|or) (?:above|more|over)/g, 'above $1 $2').replace(/(\d+(?:\.\d+)?) (cr|crores?|lakhs?) (?:and|or) (?:below|less|under)/g, 'below $1 $2')
+  // “10 lakhs above”, “not less than 10”, “greater then”: one way of saying each
+  s = s.replace(/\b(more|greater|bigger|larger|higher|less|lesser|lower|smaller) ?th[ae]n\b/g, '$1 than').replace(/\b(?:not|no) (?:less|lesser|lower) than\b/g, 'at least').replace(/\b(?:not|no) (?:more|greater|higher) than\b|\bnot (?:exceeding|above|over)(?= \d)/g, 'at most').replace(/\bnot (?:below|under)(?= \d)/g, 'at least').replace(/ ([<>]=?) ?(?=\d)/g, ' $1 ')
+  s = s.replace(re(`(\\d+(?:\\.\\d+)?) (${UNIT}) (?:and |or |& )?(?:above|more|over|plus|upwards|onwards|minimum)(?= |$)(?! (?:than )?\\d)`), 'above $1 $2').replace(re(`(\\d+(?:\\.\\d+)?) (${UNIT}) (?:and |or |& )?(?:below|less|under|maximum)(?= |$)(?! (?:than )?\\d)`), 'below $1 $2').replace(re(`(?:${MORE}) (?=above \\d)`), '').replace(re(`(?:${LESS}) (?=below \\d)`), '')
+  const dollars = /\$|\busd\b|\bdollars?\b/.test(s)
   s = s.replace(/\bhow many\b/g, ' ').replace(/\bit (?=compan|firm|sector|industr|park|exporter)/g, 'software ')
   const take = (re, fn) => { s = s.replace(re, (...m) => { const r = fn(...m); if (r === false) return m[0]; known++; return ' | ' }) }
   const miss = t => { t = t.replace(/[|]/g, ' ').replace(/\s+/g, ' ').trim(); if (t && !left.includes(t)) left.push(t) }
@@ -49,14 +57,15 @@ export function read(question) {
   take(/\bnon[- ]?profits?\b|\bngos?\b|\bsection 8\b|\bcharit\w+/g, () => pickSel('entity_type', ['Non-Profit']))
   s = s.replace(/\b(?:not|except(?: for)?|excluding|exclude|other than|outside(?: of)?|without|avoid|isn't|aren't|non[- ])\s*(?:in |from |based in |the )*[^|,]*?(?=\s(?:in|and|but|with|above|below|over|under|started|from)\s|[|,]|\s*$)/g, m => { miss(m); return ' | ' })
   // ---- amounts of things there is no filter for
+  s = s.replace(/\b(?:debt|loan)[- ]free\b|\bcapital goods\b/g, m => { miss(m); return ' | ' })
   s = s.replace(/\b(?:fy|q[1-4]) ?\d{2,4}\b|\b(?:above|over|below|under|more than|less than)?\s*\d+(?:\.\d+)?\s*(?:%|percent)(?: \w+)?/g, m => { miss(m); return ' | ' })
   s = s.replace(new RegExp(String.raw`(?:${MORE}|${LESS})?\s*\d+\s*(?:employees|people|staff|workers)`, 'g'), m => { miss(m); return ' | ' })
 
   // ---- place on the map, by number
-  take(/\bpin ?(?:code)?s?\s*(?:is |of |starting (?:with )?|from )?(\d{2,6})\b|\b(6\d{5})\b/g, (_, a, b) => { f.pin = a || b })
+  take(/\bpin ?(?:code)?s?\s*(?:is |of |starting (?:with )?|from )?(\d{2,6})\b|(?<!(?:above|over|than|below|under|least|most|greater|more|less|capital|up to) )\b(6\d{5})\b/g, (_, a, b) => { f.pin = a || b })
 
   // ---- years
-  const Y = '((?:19|20)\\d\\d)', re = t => new RegExp(t, 'g')
+  const Y = '((?:19|20)\\d\\d)'
   take(re(`\\b${BORN}(?:between|from) ${Y} (?:and|to|till|-) ${Y}\\b`), (_, a, b) => { f.y0 = a; f.y1 = b })
   take(re(`\\b${BORN}${Y} ?(?:-|to) ?${Y}\\b`), (_, a, b) => { f.y0 = a; f.y1 = b })
   take(re(`\\b${BORN}(?:after|post) ${Y}\\b`), (_, a) => { f.y0 = String(+a + 1) })
@@ -71,18 +80,24 @@ export function read(question) {
   take(/\b(?:more than|over|above|older than|at least) (\d+) (?:years|yrs)(?: old| of age)?\b|\b(\d+)\+ (?:years|yrs)(?: old)?\b/g, (_, n, m) => { f.y1 = String(year - (n || m)); says.push(`That is, started in ${year - (n || m)} or earlier.`) })
 
   // ---- amounts, in ₹ Crores
-  const cr = (n, u) => String(+(n * (u?.startsWith('thousand') ? 1000 : CR[u?.[0] === 'l' ? 'l' : 'cr'])).toFixed(4))
-  const money = (what, lo, hi, m) => {
+  const cr = (n, u) => String(+(n * (u ? worth(u) : n >= 1e5 ? 1e-7 : 1)).toFixed(4))   // a long number with no unit is in rupees
+  const rs = n => n < 1 ? `₹${+(n * 100).toFixed(2)} L` : `₹${n} Cr`
+  // a figure named with no amount beside it. An amount elsewhere may belong to it, so that amount is never guessed to be revenue
+  const loose = /\b(?:authori[sz]ed|paid[- ]?up|capital(?! goods| market)|equity|funding|valuation|debts?(?! free)|loans?|ebitda|net ?worth|assets|income)\b/.test(s.replace(re(`${about}(?:between |of )?(?:${MORE}|${LESS})? ?${A}(?: ?(?:to|and|-|till) ?${A})?${after}`), m => re(`\\b${FIGURE}\\b`).test(m) ? ' ' : m))
+  const money = (what, lo, hi, m, guess) => {
     what = (what || '').replace(/-/g, ' ')
-    const [a, b] = /capital/.test(what) ? ['cap0', 'cap1'] : /equity|funding/.test(what) ? ['eq0', 'eq1'] : /profit|ebitda|margin|valuation|debt/.test(what) ? [] : ['rev0', 'rev1']
+    const [a, b] = dollars || !what && loose || /authori|profit|ebitda|margin|valuation|debt|loan|worth|assets|income/.test(what) ? [] : /capital|paid/.test(what) ? ['cap0', 'cap1'] : /equity|funding/.test(what) ? ['eq0', 'eq1'] : ['rev0', 'rev1']
     if (!a) { miss(m); known--; return }
     if (lo !== null) f[a] = lo
     if (hi !== null) f[b] = hi
+    const name = { cap0: 'paid-up capital', eq0: 'equity raised', rev0: 'revenue' }[a]
+    if (guess) says.push(`“${guess}” was read as ${name} from ${rs(lo)}.`)
+    else if (a === 'cap0' && /\b(?:above|over|than|more|greater|higher|bigger|larger|below|under|less|>|<)(?!=)/.test(m)) says.push(`Companies at exactly ${rs(lo ?? hi)} are included.`)
   }
-  take(re(`${about}(?:between |from |of )?${A} ?(?:to|and|-|till) ?${A}${after}`), (m, w, a, u, b, v, x) => { if (!u && !v && +a > 1900 && +b > 1900) return false; money(w || x, cr(a, u || v), cr(b, v || u), m) })
+  take(re(`${about}(?:between |from |of )?${A} ?(?:to|and|-|till) ?${A}${after}`), (m, w, a, u, b, v, x) => { if (!u && !v && +a > 1900 && +b > 1900 && !w && !x) return false; money(w || x, cr(a, u || v), cr(b, v || u), m) })
   take(re(`${about}${MORE} ?${A}${after}`), (m, w, a, u, x) => money(w || x, cr(a, u), null, m))
   take(re(`${about}${LESS} ?${A}${after}`), (m, w, a, u, x) => money(w || x, null, cr(a, u), m))
-  take(/\b(\d+(?:\.\d+)?) (thousand crores?|crores?|crs?|lakhs?|lacs?)\b(?: (?:revenue|turnover|sales))?/g, (_, a, u) => { f.rev0 = cr(a, u); says.push(`“${a} ${u}” was read as revenue from ₹${cr(a, u)} Cr.`) })
+  take(re(`${about}\\b(\\d+(?:\\.\\d+)?) (${UNIT})(?![a-z])${after}`), (m, w, a, u, x) => money(w || x, cr(a, u), null, m, `${a} ${u}`))
 
   // ---- order
   const by = (k, d, m) => { sort = [k, d]; const n = m?.match(/\d+/)?.[0]; if (n) says.push(`The list is not cut short: the first ${n} rows are your ${n}.`) }

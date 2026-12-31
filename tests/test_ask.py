@@ -68,7 +68,19 @@ loss companies in Tiruppur | Made a loss, Tiruppur |
 companies in Salem making profits | Made a profit, Salem |
 profit earning mills in Dindigul | Made a profit, Dindigul |
 not profitable companies in Madurai | Made a loss, Madurai |
-companies by profit in Erode | Erode |"""
+companies by profit in Erode | Erode |
+paid-up capital greater 10 lakhs in madurai | Madurai, {P}from 0.1 |
+paid up capital 10 lakhs above in Madurai | Madurai, {P}from 0.1 |
+paidup capital of 10 lakhs in madurai | Madurai, {P}from 0.1 |
+companies in madurai with share capital not less than 10 lakhs | Madurai, {P}from 0.1 |
+less than 1 lakh paid up capital in Erode | Erode, {P}up to 0.01 |
+companies above 100 crore with paid up capital above 5 crore | {R}from 100, {P}from 5 |
+authorised capital above 10 lakhs in madurai | Madurai | authorised capital above 10 lakhs
+debt free companies above 50 crore | {R}from 50 | debt free
+revenue not more than 5 crore in Karur | Karur, {R}up to 5 |
+turnover greater 50 crore textile Erode | {W}textile, Erode, {R}from 50 |
+textile companies above 5 million dollars | {W}textile | above 5 million, dollars
+companies in Erode with capital that looks like 10 lakhs | Erode | 10 lakhs, capital, looks"""
 NO = ["why is Noyyal Precision Pumps losing money?", "companies not in Chennai", "companies with 20% margin", "compare KPR and LMW mills", "companies with more than 500 employees"]
 with sync_playwright() as p:
     br = p.chromium.launch(); a = br.new_context(viewport={"width": 1366, "height": 900}).new_page(); a.on("pageerror", lambda e: check("no errors on the page", False, e)); a.goto(B)
