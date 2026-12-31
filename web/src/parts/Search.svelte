@@ -4,10 +4,10 @@
   import { D, lower } from '../lib/store.js'
   import { app, go, ask, openProfile, rest } from '../lib/state.svelte.js'
   import { blankFilters } from '../lib/engine.js'
-  import { read } from '../lib/ask.js'
+  import { understand } from '../lib/answer.js'
   import { num } from '../lib/format.js'
   import Mono from './Mono.svelte'
-  const EXAMPLES = ['textile companies in Erode above ₹50 Cr', 'loss-making hospitals in Chennai', '10 largest food companies in Salem'], HARDER = 'mid-size food makers near Salem'
+  const EXAMPLES = ['textile companies in Erode above ₹50 Cr', 'loss-making hospitals in Chennai', 'biggest sector in Chennai', 'how many food companies in Salem'], HARDER = 'mid-size food makers near Salem'
 
   let box = $state(), text = $state(''), draft = $state(null), open = $state(false), at = $state(0)
   export function focus() { box?.focus(); box?.select() }
@@ -25,7 +25,7 @@
     }
     return { total, rows: start.concat(inside).slice(0, 7).map(i => ({ id: D.id[i], name: D.name[i], sector: D.sectors.d[D.sectors.i[i][0]] || '', district: D.district.d[D.district.i[i]] })) }
   }
-  const canAsk = (t, names) => { const r = read(t); return r.sure || !names && (r.ok || t.split(/\s+/).length > 2) }
+  const canAsk = (t, names) => { const r = understand(t); return r.sure || !names && (r.ok || t.split(/\s+/).length > 2) }
   let found = $derived.by(() => { app.rev; return open ? search(typed.trim().toLowerCase()) : { total: 0, rows: [] } })
   let asking = $derived.by(() => { app.rev; const t = typed.trim(); return open && t.length > 2 && (draft !== null || t !== app.asked?.q) && canAsk(t, found.total) })
   let rows = $derived(live ? [] : found.rows)
@@ -56,11 +56,11 @@
 
 <div class="search" onfocusout={e => { if (!e.currentTarget.contains(e.relatedTarget)) open = false }}>
   <label><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M16.5 16.5L21 21"></path></svg>
-    <input bind:this={box} type="search" aria-label="Search by name or CIN, or ask for a list" placeholder={innerWidth < 560 ? 'Search, or ask for a list' : `Search ${(app.rev, num(D.n))} companies by name or CIN, or ask for a list`} title="Ctrl + K" autocomplete="off"
+    <input bind:this={box} type="search" aria-label="Search by name or CIN, or ask a question" placeholder={innerWidth < 560 ? 'Search, or ask a question' : `Search ${(app.rev, num(D.n))} companies by name or CIN, or ask a question`} title="Ctrl + K" autocomplete="off"
       bind:value={() => typed, type} onfocus={() => { open = true; at = live ? -1 : 0 }} onkeydown={key}><kbd>Ctrl K</kbd></label>
   {#if shown}
     <div class="list fade-in">
-      {#if blank}<p class="mut">You can ask for a list, such as</p>
+      {#if blank}<p class="mut">You can ask for a list or an answer, such as</p>
         {#each app.me?.ai ? [...EXAMPLES, HARDER] : EXAMPLES as x}<button class="all" onclick={() => put(x)}>{x}</button>{/each}
         {#if app.me?.ai}<p class="mut">Harder questions are read by AI. It gets only your question, never the companies.</p>{/if}
       {:else}

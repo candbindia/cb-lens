@@ -13,6 +13,8 @@
   import AddCompany from '../parts/AddCompany.svelte'
   import Charts from './Charts.svelte'
   import Mono from '../parts/Mono.svelte'
+  import Answer from '../parts/Answer.svelte'
+  import { answerFor } from '../lib/answer.js'
 
   const NAME = 280
   // third value: the narrowest the column may get, in px. The CIN sits under the company name.
@@ -59,13 +61,17 @@
   const use = f => { app.filters = { ...blankFilters(), ...f }; app.asked = null; pop = '' }
   const clear = () => { app.filters = blankFilters(); app.asked = null }
   // the question stays above the list while its filters are on; one that could not be read goes at the next change
-  $effect(() => { const a = app.asked; if (a && (a.ok ? !on && !/\ball\b/i.test(a.q) : a.start !== JSON.stringify(app.filters))) app.asked = null })
+  $effect(() => { const a = app.asked; if (a && (a.ok ? !on && !a.answer && !/\ball\b/i.test(a.q) : a.start !== JSON.stringify(app.filters))) app.asked = null })
   const again = () => { const i = document.querySelector('header input'); i?.focus(); i?.select() }
   const NOTE = { used: 'Today’s free AI questions are used up. Try again tomorrow.', busy: 'The AI didn’t answer just now.', long: 'This is too long for the AI. Ask in up to 300 letters.', moved: 'You changed the filters while the AI was reading, so its answer was not used.' }
   const noteOf = a => a.note === 'limit' ? `You have used your ${a.each} AI questions for today.` : NOTE[a.note] || ''
   // found by a word in the name only, and those that match but have no revenue figure
   let named = $derived.by(() => { app.rev; const h = app.filters.does ? hits(app.filters.does, $state.snapshot(app.filters.skip)) : null; return h ? result.rows.reduce((a, i) => a + (h.at[i] === 2), 0) : 0 })
   let unknown = $derived.by(() => { app.rev; const f = app.filters; return app.asked?.ok && (f.rev0 || f.rev1) && !f.revBlank ? run({ ...$state.snapshot(f), revBlank: true }, 'name', false).total - result.total : 0 })
+
+  // an answer above the list, worked out from the companies the filters leave right now
+  let answer = $derived.by(() => { app.rev; const a = app.asked; return !charts && a?.ok && a.answer ? answerFor($state.snapshot(a.answer), $state.snapshot(app.filters), result.rows) : null })
+  const justList = () => app.asked = null
 
   let facet = $derived(Object.fromEntries(result.facets.map(x => [x.key, x])))
   // back to the top when the question changes, not when a colleague's edit arrives or on coming back from a company
@@ -188,6 +194,22 @@
 
 <svelte:window onkeydown={e => { if (e.key === 'Escape' && !e.defaultPrevented) { if (pop) { pop = ''; e.preventDefault() } else if (panel) { panel = false; e.preventDefault() } } }} />
 
+{#snippet question()}
+    {#if app.asked?.busy && !app.asked.ok}<div class="asked" role="status"><div class="q"><b>“{app.asked.q}”</b><span class="tag blue">AI is reading this…</span></div></div>
+    {:else if app.asked && !app.asked.ok}<div class="asked bad" role="status"><div><b>“{app.asked.q}”</b><p>{#if app.asked.note}{noteOf(app.asked)} Questions with a business, a place or an amount still work, and so do the filters. Your list was not changed.{:else if app.asked.why}{app.asked.why === 'growth' ? 'Each company has figures for one year only, so growth and trends can’t be worked out.' : 'Ask can list, count and compare, but it can’t explain or advise.'} To look into one company, search its name and open its page. Your list was not changed.{:else}{app.asked.left.length ? `The app can’t filter by “${app.asked.left.join('”, “')}”.` : 'This can’t be turned into a list.'} Try a business, a place, an amount or a year. Your list was not changed.{/if}</p></div><span class="row">{#if app.asked.note === 'busy'}<button class="btn" onclick={() => askFor(app.asked.q)}>Try again</button>{/if}<button class="btn" onclick={again}>Change question</button></span></div>{/if}
+    {#if on || app.asked?.ok}<div class={app.asked?.ok ? 'asked' : ''}>{#if app.asked?.ok}<div class={['q', answer && 'small']}><span class="who"><b>“{app.asked.q}”</b>{#if app.asked.busy}<span class="tag" role="status">AI is reading the rest…</span>{:else if app.asked.by === 'ai'}<span class="tag" role="status">Read by AI, please check</span>{/if}</span><button class="btn" onclick={again}>Change question</button></div>{/if}
+      {#if answer}<h2 class="answer">{#each answer.head as t}<span>{t}</span>{/each}</h2>{#each answer.says as t}<p>{t}</p>{/each}{/if}
+      <div class="chips">{#if app.asked?.ok && on}<span>Filters set:</span>{/if}
+      {#each limits.filter(l => l.first) as l (l.text)}<button class="chip" aria-label="Remove filter {l.text}" onclick={l.clear}>{l.text} ×</button>{/each}
+      {#each chips as c (c.k + c.x)}<button class="chip" aria-label="Remove filter {c.x}" onclick={() => toggle(c.k, c.x)}>{c.x === BLANK ? (facet[c.k]?.label || '') + ' blank' : c.x} ×</button>{/each}
+      {#each limits.filter(l => !l.first) as l (l.text)}<button class="chip" aria-label="Remove filter {l.text}" onclick={l.clear}>{l.text} ×</button>{/each}
+      {#if on}<button class="link" onclick={clear}>Clear all</button>{/if}</div>
+      {#if app.asked?.ok}{#each app.asked.says as m}<p>{m}</p>{/each}
+        {#if named}<p>{num(named)} of these {named === 1 ? 'was' : 'were'} found by a word in the name, because the tags say something else or are missing.</p>{/if}
+        {#if unknown}<p>{num(unknown)} more {unknown === 1 ? 'matches but has' : 'match but have'} no revenue figure. <button class="link" onclick={() => app.filters.revBlank = true}>Show {unknown === 1 ? 'it' : 'them'} too</button></p>{/if}
+        {#if app.asked.note}<p>{noteOf(app.asked)} This list uses only what the app could read by itself. {#if app.asked.note === 'busy'}<button class="link" onclick={() => askFor(app.asked.q)}>Try again</button>{/if}</p>{/if}
+        {#if app.asked.left.length && !app.asked.busy}<p class="left"><b>Left out:</b> “{app.asked.left.join('”, “')}”. The app can’t filter by this.</p>{/if}{/if}</div>{/if}
+{/snippet}
 {#snippet nothing()}
   <div class="empty"><b>No companies match</b>{#if app.filters.q.trim() && !hint?.n || hint?.label === 'search'}<p>Not in the list yet? <button class="link" onclick={() => adding = app.filters.q.trim()}>Add “{app.filters.q.trim()}”</button></p>{/if}
             {#if hint}<p>The {hint.label} filter removes the most. Without it, {num(hint.n)} {hint.n === 1 ? 'company matches' : 'companies match'}.</p><div class="row"><button class="btn primary" onclick={() => { const f = $state.snapshot(app.filters); hint.off(f); app.filters = f }}>Remove the {hint.label} filter</button><button class="btn" onclick={clear}>Clear all</button></div>
@@ -197,7 +219,9 @@
 <div class="layout" class:open={panel}>
   <Filters facets={result.facets} total={result.total} {on} open={panel} onclose={() => panel = false} />
 
-  <section class="main">
+  <section class={['main', answer && 'answers']}>
+    {#if answer}{@render question()}<Answer a={answer} />
+      <button class="btn onlist" onclick={justList}>List {result.total === 1 ? 'this company' : `all ${num(result.total)} companies`}</button>{/if}
     <div class="tools">
       {#if charts}<h1>Insights</h1><span class="mut hintline">Set filters on the left, or click any bar</span>
       {:else}<h1 class="count" data-ms={Math.round(result.ms)}><b>{num(result.total)}</b> {result.total === 1 ? 'company' : 'companies'}</h1><button class="link see" onclick={() => go('insights')}>See insights</button>{/if}
@@ -236,24 +260,12 @@
       {/if}
     </div>
 
-    {#if !charts}<div class="quick">
+    {#if !charts && !answer}<div class="quick">
       {#each QUICK as [n, s]}<button class:on={quick === n} aria-pressed={quick === n} onclick={() => setQuick(n, s)}>{n}</button>{/each}
       <button class:on={quick === 'Loss-making'} aria-pressed={quick === 'Loss-making'} onclick={() => setQuick('Loss-making', [])}>Loss-making</button>
       {#if result.total}<p class="mut"><span><b>{pct(overview.active / result.total)}</b> active</span><span><b>{money(overview.median)}</b> median revenue of {num(overview.withRevenue)}</span><span><b>{overview.known ? pct(overview.good / overview.known) : 'n/a'}</b> of {num(overview.known)} made a profit</span></p>{/if}
     </div>{/if}
-    {#if app.asked?.busy && !app.asked.ok}<div class="asked" role="status"><div class="q"><b>“{app.asked.q}”</b><span class="tag blue">AI is reading this…</span></div></div>
-    {:else if app.asked && !app.asked.ok}<div class="asked bad" role="status"><div><b>“{app.asked.q}”</b><p>{#if app.asked.note}{noteOf(app.asked)} Questions with a business, a place or an amount still work, and so do the filters. Your list was not changed.{:else if app.asked.why}Ask only makes lists. To look into one company, search its name and open its page. Your list was not changed.{:else}{app.asked.left.length ? `The app can’t filter by “${app.asked.left.join('”, “')}”.` : 'This can’t be turned into a list.'} Try a business, a place, an amount or a year. Your list was not changed.{/if}</p></div><span class="row">{#if app.asked.note === 'busy'}<button class="btn" onclick={() => askFor(app.asked.q)}>Try again</button>{/if}<button class="btn" onclick={again}>Change question</button></span></div>{/if}
-    {#if on || app.asked?.ok}<div class={app.asked?.ok ? 'asked' : ''}>{#if app.asked?.ok}<div class="q"><span class="who"><b>“{app.asked.q}”</b>{#if app.asked.busy}<span class="tag" role="status">AI is reading the rest…</span>{:else if app.asked.by === 'ai'}<span class="tag" role="status">Read by AI, please check</span>{/if}</span><button class="btn" onclick={again}>Change question</button></div>{/if}
-      <div class="chips">{#if app.asked?.ok && on}<span>Filters set:</span>{/if}
-      {#each limits.filter(l => l.first) as l (l.text)}<button class="chip" aria-label="Remove filter {l.text}" onclick={l.clear}>{l.text} ×</button>{/each}
-      {#each chips as c (c.k + c.x)}<button class="chip" aria-label="Remove filter {c.x}" onclick={() => toggle(c.k, c.x)}>{c.x === BLANK ? (facet[c.k]?.label || '') + ' blank' : c.x} ×</button>{/each}
-      {#each limits.filter(l => !l.first) as l (l.text)}<button class="chip" aria-label="Remove filter {l.text}" onclick={l.clear}>{l.text} ×</button>{/each}
-      {#if on}<button class="link" onclick={clear}>Clear all</button>{/if}</div>
-      {#if app.asked?.ok}{#each app.asked.says as m}<p>{m}</p>{/each}
-        {#if named}<p>{num(named)} of these {named === 1 ? 'was' : 'were'} found by a word in the name, because the tags say something else or are missing.</p>{/if}
-        {#if unknown}<p>{num(unknown)} more {unknown === 1 ? 'matches but has' : 'match but have'} no revenue figure. <button class="link" onclick={() => app.filters.revBlank = true}>Show {unknown === 1 ? 'it' : 'them'} too</button></p>{/if}
-        {#if app.asked.note}<p>{noteOf(app.asked)} This list uses only what the app could read by itself. {#if app.asked.note === 'busy'}<button class="link" onclick={() => askFor(app.asked.q)}>Try again</button>{/if}</p>{/if}
-        {#if app.asked.left.length && !app.asked.busy}<p class="left"><b>Left out:</b> “{app.asked.left.join('”, “')}”. The app can’t filter by this.</p>{/if}{/if}</div>{/if}
+    {#if !answer}{@render question()}{/if}
 
     {#if charts}
       <div class="chartbox">{#if result.total}
@@ -319,6 +331,8 @@
   .left,.bad{background:var(--hot-bg);color:#5E2C0A}.left{border-radius:4px;padding:7px 10px}.bad{grid-template-columns:minmax(0,1fr) auto;align-items:center}.bad p{margin-top:3px}
   .chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.chip{background:#D9E6F8;color:#134A9C;border-radius:4px;padding:4px 9px;font-weight:500;max-width:100%;overflow:hidden;text-overflow:ellipsis}.chip:hover{background:#C7DAF4}
   .table{flex:1;display:flex;flex-direction:column;padding:0;min-height:0}.wider{margin:0;padding:6px 12px;border-bottom:1px solid var(--line);font-size:13px}
+  .answer{font-size:22px;line-height:1.3;margin:0}.answer span{display:block}.small b{font-size:inherit;color:var(--strong)}.onlist{display:none}
+  .answers{overflow:hidden auto}.answers .table{flex:none;height:max(330px,56svh)}
   .hintline{margin-left:6px}
   .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px 18px;margin-bottom:14px}.stats b{display:block;font-size:23px;line-height:1.25}
   .chartbox{container-type:inline-size;flex:1;min-height:0;overflow:hidden auto;margin:0 calc(-1 * var(--page)) -14px;padding:0 var(--page) 30px}
@@ -345,5 +359,6 @@
   .empty{padding:34px 20px;max-width:34em}.empty b{font-size:17px}.empty p{margin:5px 0 13px}
   @media (max-width:800px){.layout.open .main{display:none}.filt{display:block}.main{padding:10px 0 0;gap:8px}.tools,.quick,.chips{padding:0 var(--page)}.pop{left:var(--page);right:var(--page);width:auto!important}.table{border-width:1px 0 0;border-radius:0}.chartbox{margin:0}}
   @media (max-width:800px){.asked{margin:0 var(--page)}.asked .chips{padding:0}.q b,.q .btn,.q:not(:has(.tag)){display:none}}
-  @media (max-width:560px){.bad{grid-template-columns:minmax(0,1fr);justify-items:start}.quick p,.see,.hintline{display:none}.quick button{padding:5px 8px}.tools .grow{display:none}.count{width:100%;margin:0}}
+  @media (max-width:800px){.answers{padding-bottom:16px}.answers>:global(.box){margin:0 var(--page)}}
+  @media (max-width:560px){.answer{font-size:19px}.answers .tools,.answers .table{display:none}.onlist{display:block;margin:0 var(--page);padding:11px}.bad{grid-template-columns:minmax(0,1fr);justify-items:start}.quick p,.see,.hintline{display:none}.quick button{padding:5px 8px}.tools .grow{display:none}.count{width:100%;margin:0}}
 </style>

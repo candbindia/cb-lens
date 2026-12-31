@@ -2,6 +2,15 @@
 
 Newest changes are at the top. "Admin" means only people with the Admin role see it.
 
+## 25. Ask, part 3: answers as well as lists
+- Four kinds of question now get an answer, with the companies behind it listed below: **which is biggest** ("biggest sector in Chennai"), **how many** ("how many hospitals in Madurai"), **typical or total** ("average revenue of textile companies in Erode") and **this one or that one** ("Erode or Tiruppur in textile", up to four).
+- Where a question has two right answers, by number and by revenue, both are said.
+- It says what isn't counted, when one giant company makes up most of a total, and that Chennai may be incomplete.
+- "Typical" is the middle company. The average is shown beside it.
+- Pressing a bar or a place lists its companies. Changing a filter changes the answer.
+- Growth and trends can't be answered, because each company has figures for one year only. It says so.
+- `web/src/lib/answer.js` reads the question and works the answer out in the browser. `web/src/parts/Answer.svelte` draws it. `tests/test_answers.py` works every number out again in the database.
+
 ## 24. Ask, part 2: AI for the harder questions
 - When the app can't read all of a question, Groq reads it. It gets the question, the names of the filters and the choices in your team columns. Never a company.
 - The part the app can read shows at once. The AI only fills the gaps, and the app's own reading wins. The box says **Read by AI, please check** and what each phrase was read as.
