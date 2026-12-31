@@ -62,7 +62,13 @@ pvt ltd pharma cos in Chennai 50-250 cr | {W}pharma, Private Limited Company, Ch
 transport companies in Namakkal with profit | {W}transport, Made a profit, Namakkal |
 food companies in Madurai that are not loss making | {W}food, Made a profit, Madurai |
 big rice mills in Thanjavur | {W}rice mills, Thanjavur | big
-hosur engineering companies revenue above 75cr | {W}engineering, Hosur, {R}from 75 |"""
+hosur engineering companies revenue above 75cr | {W}engineering, Hosur, {R}from 75 |
+profit companies in tiruppur | Made a profit, Tiruppur |
+loss companies in Tiruppur | Made a loss, Tiruppur |
+companies in Salem making profits | Made a profit, Salem |
+profit earning mills in Dindigul | Made a profit, Dindigul |
+not profitable companies in Madurai | Made a loss, Madurai |
+companies by profit in Erode | Erode |"""
 NO = ["why is Noyyal Precision Pumps losing money?", "companies not in Chennai", "companies with 20% margin", "compare KPR and LMW mills", "companies with more than 500 employees"]
 with sync_playwright() as p:
     br = p.chromium.launch(); a = br.new_context(viewport={"width": 1366, "height": 900}).new_page(); a.on("pageerror", lambda e: check("no errors on the page", False, e)); a.goto(B)

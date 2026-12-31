@@ -13,7 +13,7 @@ company companies firm firms business businesses enterprise enterprises maker ma
 tamil nadu tamilnadu tn india indian how many number count total what whats where names name details data lakh crore cr rs inr rupee rupees revenue turnover sales size year years started founded incorporated registered set up established formed first order sorted sort high low than then as it its this other but dt dist also hi hello cos co ltd who last`.split(/\s+/))
 // words that ask for something the app has no filter for, even where a company name holds them
 const CANT = new Set(`big bigger large small smaller mid midsize medium tiny growing growth fast slow good better best worst strong weak risky risk safe famous popular top leading rich poor cheap expensive undervalued promising potential interesting important similar competitor competitors compare debt loan loans employee employees staff owner owners family run director directors promoter-led supply supplies supplying supplier suppliers serve serves customer customers client clients buy buying sell selling
-startup startups unicorn why how when whom because losing should will email phone contact website address news valuation funded funding investor investors unlisted listed ebitda margin margins profit profits capital equity`.split(/\s+/))
+startup startups unicorn why how when whom because losing should will email phone contact website address news valuation funded funding investor investors unlisted listed ebitda margin margins profit profits loss losses capital equity`.split(/\s+/))
 // beside another business these add nothing: textile mills, gold shops, tea estates
 const FILL = new Set(['mill', 'shop', 'store', 'estate', 'farm', 'factory', 'work', 'plant', 'dealer', 'trader', 'export', 'exporter', 'developer', 'product', 'service', 'goods', 'item', 'operator', 'house', 'brand', 'outlet', 'processing', 'processor', 'supplier', 'chain', 'group', 'feed', 'trading', 'retail', 'tech'])
 const CR = { cr: 1, l: .01 }
@@ -43,6 +43,7 @@ export function read(question) {
   const pickSel = (k, v) => { f.sel[k] = [...new Set([...(f.sel[k] || []), ...v])] }
 
   take(/\b(?:that |which )?(?:are |is )?(?:not|non)[- ](?:loss[- ]making|in loss|making (?:a )?loss)\b/g, () => { f.result = 'profit' })
+  take(/\b(?:that |which )?(?:are |is )?(?:not (?:profitable|(?:in|making(?: a)?|profit[- ]making) ?profits?|profit[- ]making)|without (?:a )?profits?|no profits?)\b/g, () => { f.result = 'loss' })
   // ---- things said in the negative come first, so “not in Chennai” is never read as Chennai
   take(/\b(?:no|without|blank|unknown|missing) (?:any )?(?:revenue|turnover|sales)(?: figures?| data)?\b/g, () => { f.revBlank = true })
   take(/\bnon[- ]?profits?\b|\bngos?\b|\bsection 8\b|\bcharit\w+/g, () => pickSel('entity_type', ['Non-Profit']))
@@ -86,7 +87,7 @@ export function read(question) {
   // ---- order
   const by = (k, d, m) => { sort = [k, d]; const n = m?.match(/\d+/)?.[0]; if (n) says.push(`The list is not cut short: the first ${n} rows are your ${n}.`) }
   const N = String.raw`(?:top |first )?(?:\d+ )?`
-  take(re(`\\b${N}(?:most profitable|highest (?:net )?profits?|highest profit making|by (?:net )?profit)\\b`), m => by('profit', true, m))
+  take(re(`\\b${N}(?:most profitable|highest (?:net )?profits?|highest profit making|high(?:ly)? (?:profitable|profit[- ]making|profits?(?! margin))|by (?:net )?profit)\\b`), m => by('profit', true, m))
   take(re(`\\b${N}(?:highest|best) (?:profit )?margins?\\b`), m => by('margin', true, m))
   take(re(`\\b${N}(?:highest) ebitda\\b`), m => by('ebitda', true, m))
   take(re(`\\b${N}(?:smallest|lowest)(?: (?:revenue|turnover|sales))?(?: first)?\\b`), m => by('revenue', false, m))
@@ -95,8 +96,10 @@ export function read(question) {
   take(re(`\\b(?:${N}(?:largest|biggest|highest(?: revenue| turnover| sales)?)(?: first)?|(?:top|first) \\d+|top)\\b`), m => sort[0] === 'revenue' ? by('revenue', sort[1], m) : by(...sort, m))
 
   // ---- profit or loss, IPO screen, status, type
-  take(/\b(?:loss[- ]making|making (?:a )?loss(?:es)?|(?:in|at a|made a|with) loss(?:es)?|losing money|unprofitable|loss)\b/g, () => { f.result = 'loss' })
-  take(/\b(?:profit[- ]making|making (?:a )?profits?|(?:in|at a|made a|with(?: a)?) profits?(?! (?:above|over|below|under|of|more|less))|profitable|making money)\b/g, () => { f.result = 'profit' })
+  take(/\b(?:loss[- ]making|making (?:a )?loss(?:es)?|(?:in|at a|made a|with) loss(?:es)?|losing money|unprofitable|(?<!profits? (?:and|or|&) |profits?\/)loss)\b/g, () => { f.result = 'loss' })
+  take(/\b(?:profit[- ]making|making (?:a )?profits?|(?:in|at a|made a|with(?: a)?) profits?(?! (?:margins?|growth|growing|above|over|below|under|of|more|less))|profitable|making money|(?:made|makes?|making|earn(?:s|ed|ing)?) (?:a )?(?:profits?|money)|profit[- ](?:earning|makers?|gaining)|(?:in|with) (?:the )?gains?)\b/g, () => { f.result = 'profit' })
+  // the bare word, as in "profit companies", unless it goes with an amount, a margin or growth, or with "loss"
+  if (!f.result) take(/(?<!\b(?:or|and|net|gross|operating|by) )\bprofits?\b(?! (?:margins?|growth|growing|above|over|below|under|of|more|less|between|from|up|at|and|or|after|before|per|%|\d))/g, () => { f.result = 'profit' })
   take(/\bmain ?board(?:[- ](?:scale|ready|ipos?|size|candidates?|leads?|potential|listing))*\b/g, () => pickSel('screen', ['Mainboard-scale']))
   take(/\bsmes?(?:[- ](?:scale|ready|ipos?|size|exchange|platform|candidates?|leads?|potential|listing))*\b/g, () => pickSel('screen', ['SME-scale']))
   take(/\b(?:(?:big|large|good|ready|fit|eligible|suitable|right) (?:enough )?for (?:an |a )?ipos?|ipos?[- ]?(?:ready|potential|candidates?|leads?|eligible|prospects?|worthy|fit|scale)?)\b/g, () => {
