@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 from psycopg.types.json import Jsonb
-from . import auth, compare, data, imports, matching, playground, rules, saving, upload
+from . import asking, auth, compare, data, imports, matching, playground, rules, saving, upload
 import load
 from .db import cut_off, read, tx, next_version
 
@@ -94,7 +94,16 @@ def me(u=Depends(auth.user)):
                                  (select count(*) from cbci.codissia) pipeline, (select count(*) from cbci.ipo_listing) listed,
                                  (select max(at) from cbci.upload where undone_at is null) uploaded,
                                  (select count(*) from cbci.play_list where owner=%s) lists""", (u["email"],)).fetchone()
-    return {**u, **x, "thresholds": data.with_defaults(x["thresholds"])}
+    return {**u, **x, "ai": asking.ON, "thresholds": data.with_defaults(x["thresholds"])}
+
+
+@app.post("/api/ask")
+def ask_ai(body: dict = Body(...), u=Depends(auth.user)):
+    """A question the browser could not fully read by itself. Changes nothing; the answer is a filled-in filter form."""
+    q = str(body.get("q") or "").strip()
+    if not 3 <= len(q) <= asking.LONGEST:
+        bad(f"Ask in 3 to {asking.LONGEST} letters")
+    return asking.ask(q, u["email"])
 
 
 @app.get("/api/snapshot")

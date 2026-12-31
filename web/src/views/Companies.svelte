@@ -5,7 +5,7 @@
   import { D, str, tags, custom, stage, sync } from '../lib/store.js'
   import { run, blankFilters, BLANK } from '../lib/engine.js'
   import { hits, byName } from '../lib/topics.js'
-  import { app, toggle, toast, go, openProfile, rest, loadViews } from '../lib/state.svelte.js'
+  import { app, ask as askFor, toggle, toast, go, openProfile, rest, loadViews } from '../lib/state.svelte.js'
   import { money, num, pct } from '../lib/format.js'
   import { median } from '../lib/stats.js'
   import { STAGE, sectorColor } from '../lib/look.js'
@@ -17,10 +17,10 @@
   const NAME = 280
   // third value: the narrowest the column may get, in px. The CIN sits under the company name.
   const BASE = [['sectors', 'Sector', 132], ['subsectors', 'Sub-sector', 140], ['district', 'District', 104], ['city', 'City', 104], ['status', 'Status', 92], ['entity_type', 'Type', 140],
-    ['inc', 'Since', 60], ['revenue', 'Revenue', 104], ['margin', 'Profit margin', 124], ['profit', 'Net profit', 108], ['ebitda', 'EBITDA', 98], ['equity', 'Equity raised', 116], ['cap', 'Paid-up capital', 126],
+    ['inc', 'Since', 60], ['revenue', 'Revenue', 104], ['margin', 'Profit margin', 124], ['profit', 'Net profit', 108], ['ebitda', 'EBITDA', 98], ['equity', 'Equity raised', 116], ['cap', 'Paid-up capital', 126], ['auth_cap', 'Authorised capital', 146],
     ['stage', 'IPO screen', 134], ['ipo', 'IPO verdict (3 years)', 170], ['screen', 'Rough screen (1 year)', 160]]
   const DEFAULT = ['sectors', 'district', 'inc', 'revenue', 'margin', 'stage']
-  const MONEY = ['cap', 'revenue', 'profit', 'ebitda', 'equity'], RIGHT = ['revenue', 'cap', 'profit', 'ebitda', 'equity']
+  const MONEY = ['cap', 'auth_cap', 'revenue', 'profit', 'ebitda', 'equity'], RIGHT = MONEY
   const saved = k => { try { return JSON.parse(localStorage.getItem(k)) } catch { return null } }
   const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
 
@@ -61,6 +61,8 @@
   // the question stays above the list while its filters are on; one that could not be read goes at the next change
   $effect(() => { const a = app.asked; if (a && (a.ok ? !on && !/\ball\b/i.test(a.q) : a.start !== JSON.stringify(app.filters))) app.asked = null })
   const again = () => { const i = document.querySelector('header input'); i?.focus(); i?.select() }
+  const NOTE = { used: 'Today’s free AI questions are used up. Try again tomorrow.', busy: 'The AI didn’t answer just now.', long: 'This is too long for the AI. Ask in up to 300 letters.', moved: 'You changed the filters while the AI was reading, so its answer was not used.' }
+  const noteOf = a => a.note === 'limit' ? `You have used your ${a.each} AI questions for today.` : NOTE[a.note] || ''
   // found by a word in the name only, and those that match but have no revenue figure
   let named = $derived.by(() => { app.rev; const h = app.filters.does ? hits(app.filters.does, $state.snapshot(app.filters.skip)) : null; return h ? result.rows.reduce((a, i) => a + (h.at[i] === 2), 0) : 0 })
   let unknown = $derived.by(() => { app.rev; const f = app.filters; return app.asked?.ok && (f.rev0 || f.rev1) && !f.revBlank ? run({ ...$state.snapshot(f), revBlank: true }, 'name', false).total - result.total : 0 })
@@ -96,7 +98,7 @@
       const said = [f[a] || f[b] ? span(f[a], f[b]) : '', blank && f[blank] ? 'blank' : ''].filter(Boolean).join(' or ')
       if (said) out.push({ text: `${label} ${said}`, clear: () => { f[a] = ''; f[b] = ''; if (blank) f[blank] = false } })
     }
-    add('Incorporated', 'y0', 'y1'); add('Revenue ₹ Cr', 'rev0', 'rev1', 'revBlank'); add('Equity raised ₹ Cr', 'eq0', 'eq1', 'eqBlank'); add('Paid-up capital ₹ Cr', 'cap0', 'cap1')
+    add('Incorporated', 'y0', 'y1'); add('Revenue ₹ Cr', 'rev0', 'rev1', 'revBlank'); add('Net profit ₹ Cr', 'pr0', 'pr1'); add('Equity raised ₹ Cr', 'eq0', 'eq1', 'eqBlank'); add('Paid-up capital ₹ Cr', 'cap0', 'cap1'); add('Authorised capital ₹ Cr', 'auth0', 'auth1')
     if (f.does && hits(f.does, $state.snapshot(f.skip))) out.unshift({ first: true, text: `What they do: ${f.does.trim()}${f.skip.length ? `, ${f.skip.length} off` : ''}`, clear: () => { f.does = ''; f.skip = [] } })
     if (f.pin) out.push({ text: `PIN code ${f.pin}`, clear: () => f.pin = '' })
     if (f.result) out.push({ text: f.result === 'profit' ? 'Made a profit' : 'Made a loss', clear: () => f.result = '' })
@@ -115,7 +117,7 @@
     const f = $state.snapshot(app.filters), tries = []
     for (const k of Object.keys(f.sel)) if (f.sel[k].length) tries.push([(facet[k]?.label || k).toLowerCase(), g => { g.sel[k] = [] }])
     const range = (label, ...keys) => { if (keys.some(k => f[k]?.length || f[k] === true)) tries.push([label, g => { for (const k of keys) g[k] = blankFilters()[k] }]) }
-    range('what they do', 'does', 'skip'); range('incorporation year', 'y0', 'y1'); range('revenue', 'rev0', 'rev1', 'revBlank'); range('equity raised', 'eq0', 'eq1', 'eqBlank'); range('paid-up capital', 'cap0', 'cap1'); range('PIN code', 'pin'); range('profit or loss', 'result'); range('search', 'q')
+    range('what they do', 'does', 'skip'); range('incorporation year', 'y0', 'y1'); range('revenue', 'rev0', 'rev1', 'revBlank'); range('equity raised', 'eq0', 'eq1', 'eqBlank'); range('net profit', 'pr0', 'pr1'); range('paid-up capital', 'cap0', 'cap1'); range('authorised capital', 'auth0', 'auth1'); range('PIN code', 'pin'); range('profit or loss', 'result'); range('search', 'q')
     for (const k of Object.keys(f.range)) tries.push([D.columns.find(c => c.key === k)?.label || k, g => { delete g.range[k] }])
     let best = null
     for (const [label, off] of tries) { const g = structuredClone(f); off(g); const n = run(g, 'name', false).total; if (n && (!best || n > best.n)) best = { label, n, off } }
@@ -239,8 +241,9 @@
       <button class:on={quick === 'Loss-making'} aria-pressed={quick === 'Loss-making'} onclick={() => setQuick('Loss-making', [])}>Loss-making</button>
       {#if result.total}<p class="mut"><span><b>{pct(overview.active / result.total)}</b> active</span><span><b>{money(overview.median)}</b> median revenue of {num(overview.withRevenue)}</span><span><b>{overview.known ? pct(overview.good / overview.known) : 'n/a'}</b> of {num(overview.known)} made a profit</span></p>{/if}
     </div>{/if}
-    {#if app.asked && !app.asked.ok}<div class="asked bad" role="status"><div><b>“{app.asked.q}”</b><p>{app.asked.left.length ? `The app can’t filter by “${app.asked.left.join('”, “')}”.` : 'This can’t be turned into a list.'} Try a business, a place, an amount or a year. Your list was not changed.</p></div><button class="btn" onclick={again}>Change question</button></div>{/if}
-    {#if on || app.asked?.ok}<div class={app.asked?.ok ? 'asked' : ''}>{#if app.asked?.ok}<div class="q"><b>“{app.asked.q}”</b><button class="btn" onclick={again}>Change question</button></div>{/if}
+    {#if app.asked?.busy && !app.asked.ok}<div class="asked" role="status"><div class="q"><b>“{app.asked.q}”</b><span class="tag blue">AI is reading this…</span></div></div>
+    {:else if app.asked && !app.asked.ok}<div class="asked bad" role="status"><div><b>“{app.asked.q}”</b><p>{#if app.asked.note}{noteOf(app.asked)} Questions with a business, a place or an amount still work, and so do the filters. Your list was not changed.{:else if app.asked.why}Ask only makes lists. To look into one company, search its name and open its page. Your list was not changed.{:else}{app.asked.left.length ? `The app can’t filter by “${app.asked.left.join('”, “')}”.` : 'This can’t be turned into a list.'} Try a business, a place, an amount or a year. Your list was not changed.{/if}</p></div><span class="row">{#if app.asked.note === 'busy'}<button class="btn" onclick={() => askFor(app.asked.q)}>Try again</button>{/if}<button class="btn" onclick={again}>Change question</button></span></div>{/if}
+    {#if on || app.asked?.ok}<div class={app.asked?.ok ? 'asked' : ''}>{#if app.asked?.ok}<div class="q"><span class="who"><b>“{app.asked.q}”</b>{#if app.asked.busy}<span class="tag" role="status">AI is reading the rest…</span>{:else if app.asked.by === 'ai'}<span class="tag" role="status">Read by AI, please check</span>{/if}</span><button class="btn" onclick={again}>Change question</button></div>{/if}
       <div class="chips">{#if app.asked?.ok && on}<span>Filters set:</span>{/if}
       {#each limits.filter(l => l.first) as l (l.text)}<button class="chip" aria-label="Remove filter {l.text}" onclick={l.clear}>{l.text} ×</button>{/each}
       {#each chips as c (c.k + c.x)}<button class="chip" aria-label="Remove filter {c.x}" onclick={() => toggle(c.k, c.x)}>{c.x === BLANK ? (facet[c.k]?.label || '') + ' blank' : c.x} ×</button>{/each}
@@ -249,7 +252,8 @@
       {#if app.asked?.ok}{#each app.asked.says as m}<p>{m}</p>{/each}
         {#if named}<p>{num(named)} of these {named === 1 ? 'was' : 'were'} found by a word in the name, because the tags say something else or are missing.</p>{/if}
         {#if unknown}<p>{num(unknown)} more {unknown === 1 ? 'matches but has' : 'match but have'} no revenue figure. <button class="link" onclick={() => app.filters.revBlank = true}>Show {unknown === 1 ? 'it' : 'them'} too</button></p>{/if}
-        {#if app.asked.left.length}<p class="left"><b>Left out:</b> “{app.asked.left.join('”, “')}”. The app can’t filter by this.</p>{/if}{/if}</div>{/if}
+        {#if app.asked.note}<p>{noteOf(app.asked)} This list uses only what the app could read by itself. {#if app.asked.note === 'busy'}<button class="link" onclick={() => askFor(app.asked.q)}>Try again</button>{/if}</p>{/if}
+        {#if app.asked.left.length && !app.asked.busy}<p class="left"><b>Left out:</b> “{app.asked.left.join('”, “')}”. The app can’t filter by this.</p>{/if}{/if}</div>{/if}
 
     {#if charts}
       <div class="chartbox">{#if result.total}
@@ -311,7 +315,7 @@
   .pop form{display:grid;gap:10px;justify-items:start}.views+form{border-top:1px solid var(--line);padding-top:14px}.f{width:100%}.pop p{margin:0}
   .quick{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}.quick button{padding:5px 11px;border-radius:4px;font-weight:500}.quick button:hover{background:#DDE5EC}.quick button.on{background:var(--strong);color:#fff}
   .quick p{display:flex;flex-wrap:wrap;gap:0 20px;margin:0 0 0 auto}.quick b{color:var(--ink)}
-  .asked{background:var(--soft);border-radius:4px;padding:11px 14px;display:grid;gap:7px}.asked p{margin:0}.asked .chip{background:var(--card)}.q{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between}.q b,.bad b{font-size:16px;overflow-wrap:anywhere;min-width:0}
+  .asked{background:var(--soft);border-radius:4px;padding:11px 14px;display:grid;gap:7px}.asked p{margin:0}.asked .chip{background:var(--card)}.q{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between}.who{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;min-width:0}.asked .tag{background:var(--card);color:var(--strong)}.bad .row{display:flex;flex-wrap:wrap;gap:8px}.q b,.bad b{font-size:16px;overflow-wrap:anywhere;min-width:0}
   .left,.bad{background:var(--hot-bg);color:#5E2C0A}.left{border-radius:4px;padding:7px 10px}.bad{grid-template-columns:minmax(0,1fr) auto;align-items:center}.bad p{margin-top:3px}
   .chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.chip{background:#D9E6F8;color:#134A9C;border-radius:4px;padding:4px 9px;font-weight:500;max-width:100%;overflow:hidden;text-overflow:ellipsis}.chip:hover{background:#C7DAF4}
   .table{flex:1;display:flex;flex-direction:column;padding:0;min-height:0}.wider{margin:0;padding:6px 12px;border-bottom:1px solid var(--line);font-size:13px}
@@ -340,6 +344,6 @@
   .ph{display:grid;justify-items:end;gap:3px;padding-right:12px!important}
   .empty{padding:34px 20px;max-width:34em}.empty b{font-size:17px}.empty p{margin:5px 0 13px}
   @media (max-width:800px){.layout.open .main{display:none}.filt{display:block}.main{padding:10px 0 0;gap:8px}.tools,.quick,.chips{padding:0 var(--page)}.pop{left:var(--page);right:var(--page);width:auto!important}.table{border-width:1px 0 0;border-radius:0}.chartbox{margin:0}}
-  @media (max-width:800px){.asked{margin:0 var(--page)}.asked .chips{padding:0}.q{display:none}}
+  @media (max-width:800px){.asked{margin:0 var(--page)}.asked .chips{padding:0}.q b,.q .btn,.q:not(:has(.tag)){display:none}}
   @media (max-width:560px){.bad{grid-template-columns:minmax(0,1fr);justify-items:start}.quick p,.see,.hintline{display:none}.quick button{padding:5px 8px}.tools .grow{display:none}.count{width:100%;margin:0}}
 </style>

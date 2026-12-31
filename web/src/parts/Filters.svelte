@@ -45,8 +45,10 @@
     </details>
     <h3>Money</h3>
     {@render between('Revenue (₹ Cr)', 'rev0', 'rev1', 'revBlank')}
+    {@render between('Net profit (₹ Cr)', 'pr0', 'pr1')}
     {@render between('Equity raised (₹ Cr)', 'eq0', 'eq1', 'eqBlank')}
     {@render between('Paid-up capital (₹ Cr)', 'cap0', 'cap1')}
+    {@render between('Authorised capital (₹ Cr)', 'auth0', 'auth1')}
     <div class="range"><strong>Profit or loss</strong><div class="seg full">{#each [['', 'Any'], ['profit', 'Profit'], ['loss', 'Loss']] as [v, l]}<button aria-pressed={f.result === v} onclick={() => app.filters.result = v}>{l}</button>{/each}</div></div>
     <h3>IPO</h3>
     {@render pick('ipo')}{@render pick('screen')}

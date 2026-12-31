@@ -8,7 +8,7 @@ B, bad, shots = "http://localhost:8000", [], os.environ.get("SHOTS")
 def check(name, ok, info=""):
     print("PASS" if ok else "FAIL", name, "" if ok else info); ok or bad.append(name)
 db = psycopg.connect(os.environ["DATABASE_URL"], autocommit=True); one = lambda q: db.execute(q).fetchone()[0]
-W = "What they do: "; R = "Revenue ₹ Cr "; I = "Incorporated "; P = "Paid-up capital ₹ Cr "; Y = 0
+W = "What they do: "; R = "Revenue ₹ Cr "; I = "Incorporated "; P = "Paid-up capital ₹ Cr "; NP = "Net profit ₹ Cr "; AC = "Authorised capital ₹ Cr "; Y = 0
 from datetime import date; Y = date.today().year
 # question | the filters it should set | what it should say it left out
 QS = f"""textile companies in Erode above ₹50 Cr | {W}textile, Erode, {R}from 50 |
@@ -52,9 +52,11 @@ companies in 641001 | PIN code 641001 |
 companies in tamil nadu above 1000 crore | {R}from 1000 |
 over 20 years old engineering companies in Coimbatore above 25 crore | {W}engineering, Coimbatore, {R}from 25, {I}up to {Y - 20} |
 active textile companies in Tiruppur, not Avinashi | Active, {W}textile, Tiruppur | not avinashi
-textile companies with profit above 10 crore | {W}textile | profit above 10 crore
+textile companies with profit above 10 crore | {W}textile, {NP}from 10 |
 insolvent companies in Coimbatore | Under CIRP, Coimbatore |
 coir exporters near Pollachi | {W}coir, Pollachi |
+leather exporters around Vellore with more than 50 crore sales | {W}leather, Vellore, Ranipet, Tirupattur, {R}from 50 |
+textile companies near Erode | {W}textile, Erode, Tiruppur, Namakkal, Karur |
 who are the biggest builders in Chennai | {W}builders, Chennai |
 companies registered last year in Coimbatore | Coimbatore, {I}{Y - 1} |
 give 20 loss making textile mills | {W}textile, Made a loss |
@@ -75,7 +77,11 @@ paidup capital of 10 lakhs in madurai | Madurai, {P}from 0.1 |
 companies in madurai with share capital not less than 10 lakhs | Madurai, {P}from 0.1 |
 less than 1 lakh paid up capital in Erode | Erode, {P}up to 0.01 |
 companies above 100 crore with paid up capital above 5 crore | {R}from 100, {P}from 5 |
-authorised capital above 10 lakhs in madurai | Madurai | authorised capital above 10 lakhs
+authorised capital above 10 lakhs in madurai | Madurai, {AC}from 0.1 |
+net profit between 1 and 5 crore in Erode | Erode, {NP}1 to 5 |
+companies with loss above 5 crore in Chennai | Chennai, Made a loss, {NP}up to -5 |
+textile above 50 crore loss making | {W}textile, {R}from 50, Made a loss |
+above 10 crore profit making companies in Salem | Salem, {R}from 10, Made a profit |
 debt free companies above 50 crore | {R}from 50 | debt free
 revenue not more than 5 crore in Karur | Karur, {R}up to 5 |
 turnover greater 50 crore textile Erode | {W}textile, Erode, {R}from 50 |

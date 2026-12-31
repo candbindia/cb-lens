@@ -2,13 +2,24 @@
 
 Newest changes are at the top. "Admin" means only people with the Admin role see it.
 
+## 24. Ask, part 2: AI for the harder questions
+- When the app can't read all of a question, Groq reads it. It gets the question, the names of the filters and the choices in your team columns. Never a company.
+- The part the app can read shows at once. The AI only fills the gaps, and the app's own reading wins. The box says **Read by AI, please check** and what each phrase was read as.
+- Not sent: simple questions, "why" questions, "not in…", and things no filter has, such as growth or employees.
+- `backend/app/asking.py` asks and checks the answer. `web/src/lib/askai.js` puts it together with the app's own reading.
+- Settings: `GROQ_API_KEY` turns it on. Optional: `AI_PER_PERSON` (30 a day), `AI_MODEL`, `AI_URL` (any service that speaks the same language as OpenAI's).
+- `cbci.ask_day` counts questions per person per day. The questions themselves are not kept.
+- New filters: **Net profit** and **Authorised capital**, also in questions. Authorised capital can be a column.
+- “Near Salem” is read by the app itself: the district and the ones next to it.
+- `tests/test_ask_ai.py` uses a stand-in for the AI. `tests/try_groq.py` asks the real one.
+
 ## 23. Ask in the search box, part 1: no AI
 - Type a question such as "textile companies in Erode above ₹50 Cr" in the search box and press Enter. It becomes filters, which you see and can change. Names still come first.
 - It knows districts and towns (also Kovai, Trichy, and small spelling mistakes), about 65 kinds of business, amounts, years, profit or loss, status, company type, IPO screen, order, and your team's own choices.
 - What it can't filter by, such as "fast-growing", is shown as **Left out**. A question that isn't a list says so and leaves your list alone.
 - New filter **What they do**: finds companies by tag or by a word in the name. Each tag and word can be switched off. The table says "Found by" where only the name matched.
 - Everything happens in the browser. Nothing is sent anywhere.
-- `web/src/lib/topics.js` holds the kinds of business, one line each, so more are easy to add. `web/src/lib/ask.js` reads the question. `tests/test_ask.py` checks 75 questions.
+- `web/src/lib/topics.js` holds the kinds of business, one line each, so more are easy to add. `web/src/lib/ask.js` reads the question. `tests/test_ask.py` checks 81 questions.
 
 ## 22. Nightly backup (comes in its own zip)
 - GitHub copies the online database every night at about 2 am, loads the copy into an empty database to prove it works, locks it with a passphrase, and keeps it under Actions.

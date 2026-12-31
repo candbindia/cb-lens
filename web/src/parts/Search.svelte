@@ -7,7 +7,7 @@
   import { read } from '../lib/ask.js'
   import { num } from '../lib/format.js'
   import Mono from './Mono.svelte'
-  const EXAMPLES = ['textile companies in Erode above ₹50 Cr', 'loss-making hospitals in Chennai', '10 largest food companies in Salem']
+  const EXAMPLES = ['textile companies in Erode above ₹50 Cr', 'loss-making hospitals in Chennai', '10 largest food companies in Salem'], HARDER = 'mid-size food makers near Salem'
 
   let box = $state(), text = $state(''), draft = $state(null), open = $state(false), at = $state(0)
   export function focus() { box?.focus(); box?.select() }
@@ -61,7 +61,8 @@
   {#if shown}
     <div class="list fade-in">
       {#if blank}<p class="mut">You can ask for a list, such as</p>
-        {#each EXAMPLES as x}<button class="all" onclick={() => put(x)}>{x}</button>{/each}
+        {#each app.me?.ai ? [...EXAMPLES, HARDER] : EXAMPLES as x}<button class="all" onclick={() => put(x)}>{x}</button>{/each}
+        {#if app.me?.ai}<p class="mut">Harder questions are read by AI. It gets only your question, never the companies.</p>{/if}
       {:else}
         {#each rows as r, i (r.id)}
           <button class:at={i === at} onpointerenter={() => rest(r.id)} onpointerleave={() => rest()} onclick={() => pick(r)}><Mono name={r.name} sector={r.sector} /><span><b>{r.name}</b><small class="mut">{[r.district, r.sector].filter(Boolean).join(', ')}</small></span></button>

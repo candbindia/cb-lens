@@ -75,6 +75,8 @@ create table if not exists cbci.play_row(
 create index if not exists play_row_company on cbci.play_row(company_id);
 -- 'team' marks three-year figures typed in for a company that is not in the CODISSIA file
 alter table cbci.codissia add column if not exists source text not null default 'file';
+-- how many questions each person had read by AI, per day. The questions themselves are not kept
+create table if not exists cbci.ask_day(day date not null, who text not null, n int not null, primary key(day, who));
 do $$ declare t text; begin
   for t in select tablename from pg_tables where schemaname='cbci' loop
     execute format('alter table cbci.%I enable row level security', t);

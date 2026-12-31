@@ -1,6 +1,7 @@
 import { blankFilters } from './engine.js'
 import { api, warm } from './api.js'
-import { read } from './ask.js'
+import { read, hopeless } from './ask.js'
+import { merge } from './askai.js'
 export const app = $state({ me: null, rev: 0, view: 'companies', filters: blankFilters(), sort: ['revenue', true], listTop: 0, asked: null,
   company: null, ipoTab: 'pipeline', compare: null, versus: null, compareMode: 'sector', play: null, cards: [], dirty: false, toast: '', views: [], part: 'upload' })
 
@@ -41,8 +42,24 @@ export function ask(q) {
   if (app.view !== 'companies' && !visit({ view: 'companies', cards: [] })) return false
   const r = read(q)
   if (r.ok) { app.filters = r.filters; app.sort = r.sort; app.listTop = 0 } else if (app.filters.q.trim() === q) app.filters.q = ''
-  app.asked = { q, ok: r.ok, says: r.says, left: r.left, start: JSON.stringify(app.filters) }
+  const harder = !!app.me?.ai && !r.sure && !r.why && !hopeless(r.left), long = q.length > 300
+  app.asked = { q, n: ++turn, ok: r.ok, by: 'app', busy: harder && !long, note: harder && long ? 'long' : '', why: r.why, says: r.says, left: r.left, start: JSON.stringify(app.filters) }
+  if (harder && !long) askAI(q, r, turn)
   return true
+}
+let turn = 0
+// What the app can't read by itself goes to the AI. Meanwhile the part it could read is already on screen.
+async function askAI(q, r, mine) {
+  const now = () => JSON.stringify([app.filters, app.sort]), before = now()
+  const x = await api('/ask', 'POST', { q }, false, true).catch(() => ({ state: 'busy' }))
+  if (app.asked?.n !== mine) return   // another question, or none, by now
+  app.asked.busy = false
+  if (x.state !== 'ok') { app.asked.note = x.state; app.asked.each = x.each; return }
+  if (now() !== before) { app.asked.note = 'moved'; return }
+  const m = merge(r, x.form)
+  if (!m.ok) { if (!r.ok) Object.assign(app.asked, { why: !x.form.is_list, left: m.left }); return }
+  app.filters = m.filters; app.sort = m.sort; app.listTop = 0
+  Object.assign(app.asked, { ok: true, by: m.helped ? 'ai' : 'app', says: m.says, left: m.left })
 }
 export const openProfile = p => visit({ view: 'company', company: p })
 // resting the pointer on a company starts fetching its page, so it is usually there by the time of the click

@@ -5,8 +5,8 @@ from . import rules
 
 ENC = ["district", "city", "pin", "entity_type", "status"]
 TAGS = ["sectors", "subsectors"]
-NUMS = ["cap", "revenue", "profit", "ebitda", "equity"]
-SELECT = """select id,cin,name,inc,district,city,pin,entity_type,status,listed,sectors,subsectors,cap,revenue,profit,ebitda,equity,
+NUMS = ["cap", "auth_cap", "revenue", "profit", "ebitda", "equity"]
+SELECT = """select id,cin,name,inc,district,city,pin,entity_type,status,listed,sectors,subsectors,cap,auth_cap,revenue,profit,ebitda,equity,
                    fin_date,custom,version from cbci.company"""
 # small pieces most pages need, written so they can ride along inside a bigger question
 THRESHOLDS = "(select value from cbci.setting where key='thresholds')"

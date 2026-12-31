@@ -7,10 +7,16 @@ import { TOPICS, key, stem, hits } from './topics.js'
 const PLACES = { kovai: 'Coimbatore', covai: 'Coimbatore', cbe: 'Coimbatore', madras: 'Chennai', trichy: 'Tiruchirappalli', tiruchi: 'Tiruchirappalli', tirupur: 'Tiruppur', thiruppur: 'Tiruppur', thirupur: 'Tiruppur', tuticorin: 'Thoothukudi', nellai: 'Tirunelveli', thirunelveli: 'Tirunelveli',
   tanjore: 'Thanjavur', kanchi: 'Kanchipuram', kancheepuram: 'Kanchipuram', tiruvallur: 'Thiruvallur', chengalpet: 'Chengalpattu', chingleput: 'Chengalpattu', villupuram: 'Viluppuram', ootacamund: 'Ooty', udhagamandalam: 'Ooty', 'the nilgiris': 'Nilgiris', nilgiri: 'Nilgiris', kanniyakumari: 'Kanyakumari', 'kanya kumari': 'Kanyakumari',
   ramnad: 'Ramanathapuram', sivagangai: 'Sivaganga', thiruvannamalai: 'Tiruvannamalai', pudukottai: 'Pudukkottai', nagapatnam: 'Nagapattinam', mayavaram: 'Mayiladuthurai', dindugal: 'Dindigul', tiruvarur: 'Thiruvarur', virudunagar: 'Virudhunagar', gobi: 'Gobichettipalayam', kangayam: 'Kangeyam' }
+// “near Salem”: the district and the ones next to it
+const NEAR = { Ariyalur: 'Tiruchirappalli Thanjavur Cuddalore', Chengalpattu: 'Chennai Kanchipuram', Chennai: 'Thiruvallur Kanchipuram Chengalpattu', Coimbatore: 'Tiruppur Nilgiris Erode', Cuddalore: 'Viluppuram Kallakurichi Mayiladuthurai', Dharmapuri: 'Krishnagiri Salem', Dindigul: 'Madurai Theni Karur', Erode: 'Tiruppur Namakkal Karur',
+  Kallakurichi: 'Viluppuram Salem Cuddalore', Kanchipuram: 'Chengalpattu Thiruvallur Ranipet', Kanyakumari: 'Tirunelveli', Karur: 'Namakkal Dindigul Tiruchirappalli', Krishnagiri: 'Dharmapuri Tirupattur', Madurai: 'Dindigul Virudhunagar Sivaganga', Mayiladuthurai: 'Nagapattinam Thiruvarur Cuddalore', Nagapattinam: 'Thiruvarur Mayiladuthurai', Namakkal: 'Salem Karur Erode',
+  Nilgiris: 'Coimbatore Erode', Pudukkottai: 'Thanjavur Sivaganga Tiruchirappalli', Ramanathapuram: 'Sivaganga Virudhunagar Thoothukudi', Ranipet: 'Vellore Kanchipuram', Salem: 'Namakkal Dharmapuri', Sivaganga: 'Madurai Ramanathapuram Pudukkottai', Tenkasi: 'Tirunelveli Virudhunagar', Thanjavur: 'Thiruvarur Ariyalur Tiruchirappalli', Theni: 'Dindigul Madurai',
+  Thiruvallur: 'Chennai Kanchipuram Ranipet', Thiruvarur: 'Nagapattinam Thanjavur Mayiladuthurai', Thoothukudi: 'Tirunelveli Virudhunagar Ramanathapuram', Tiruchirappalli: 'Karur Thanjavur Pudukkottai', Tirunelveli: 'Tenkasi Thoothukudi Kanyakumari', Tirupattur: 'Vellore Krishnagiri', Tiruppur: 'Coimbatore Erode', Tiruvannamalai: 'Vellore Viluppuram Kallakurichi',
+  Vellore: 'Ranipet Tirupattur', Viluppuram: 'Cuddalore Kallakurichi Tiruvannamalai', Virudhunagar: 'Madurai Thoothukudi Tenkasi' }
 // words that say nothing about which companies
 const STOP = new Set(`a an the all any every some me us our we i my you your show list give find get see want need looking look search for of in at on by with from to and or that which who are is was were be have has having do does did can could would like please only just also there their them these those
 company companies firm firms business businesses enterprise enterprises maker makers manufacturer manufacturers manufacturing manufacture making producer producers producing player players unit units organisation organisations organization industry industries sector sectors field space line area type kind based located situated around near nearby close within district city town region
-tamil nadu tamilnadu tn india indian how many number count total what whats where names name details data lakh crore cr rs inr rupee rupees revenue turnover sales size year years started founded incorporated registered set up established formed first order sorted sort high low than then as it its this other but dt dist also hi hello cos co ltd who last`.split(/\s+/))
+tamil nadu tamilnadu tn india indian how many number count total what whats where names name details data lakh crore cr rs inr rupee rupees revenue turnover sales size year years started founded incorporated registered set up established formed first order sorted sort high low than then as it its this other but dt dist also hi hello cos co ltd who last doing`.split(/\s+/))
 // words that ask for something the app has no filter for, even where a company name holds them
 const CANT = new Set(`big bigger large small smaller mid midsize medium tiny growing growth fast slow good better best worst strong weak risky risk safe famous popular top leading rich poor cheap expensive undervalued promising potential interesting important similar competitor competitors compare debt loan loans employee employees staff owner owners family run director directors promoter-led supply supplies supplying supplier suppliers serve serves customer customers client clients buy buying sell selling
 startup startups unicorn why how when whom because losing should will email phone contact website address news valuation funded funding investor investors unlisted listed ebitda margin margins profit profits loss losses capital equity`.split(/\s+/))
@@ -20,8 +26,8 @@ const FILL = new Set(['mill', 'shop', 'store', 'estate', 'farm', 'factory', 'wor
 const UNIT = String.raw`(?:thousand crores?|lakh crores?|crores?|crs?\b|lakhs?|lacs?|l\b|millions?|mn\b|billions?|bn\b)`
 const worth = u => /^thousand/.test(u) ? 1000 : /^lakh cr/.test(u) ? 1e5 : { c: 1, l: .01, m: .1, b: 100 }[u[0]]
 const A = String.raw`(\d+(?:\.\d+)?)\s*(${UNIT})?(?!\s*(?:%|percent|years?|yrs?|employees|people))`
-const FIGURE = String.raw`(authori[sz]ed (?:share )?capital|net profits?|profits?|ebitda|margins?|paid[- ]?up(?: share)?(?: capital| equity)?|share capital|capital|equity(?: raised)?|funding|revenues?|turnover|sales|valuation|debts?|loans?|net ?worth|assets|income|size)`
-const about = String.raw`(?:\b${FIGURE}\s+(?:(?:is|are|was|were|of|at|with|having|has|have|that|which|should|be|being|the|a|an|value|amount|figure|worth|by|in|=|-)\s+)*)?`, after = String.raw`(?:\s*(?:rupees |rs )?(?:in |of |as )?${FIGURE}\b)?`
+const FIGURE = String.raw`(authori[sz]ed (?:share )?capital|net profits?|profits?|(?:net )?loss(?:es)?|ebitda|margins?|paid[- ]?up(?: share)?(?: capital| equity)?|share capital|capital|equity(?: raised)?|funding|revenues?|turnover|sales|valuation|debts?|loans?|net ?worth|assets|income|size)`
+const about = String.raw`(?:\b${FIGURE}\s+(?:(?:is|are|was|were|of|at|with|having|has|have|that|which|should|be|being|the|a|an|value|amount|figure|worth|by|in|=|-)\s+)*)?`, after = String.raw`(?:\s*(?:rupees |rs )?(?:in |of |as )?${FIGURE}\b(?![- ](?:making|earning|makers?|compan|firms?)))?`
 const MORE = String.raw`(?:above|over|(?:more|greater|bigger|larger|higher)(?: than)?|at ?least|minimum(?: of)?|min|exceeds|exceeding|crossing|crossed|starting from|from|>=?)`, LESS = String.raw`(?:below|under|(?:less|lower|smaller|lesser)(?: than)?|up ?to|at most|maximum(?: of)?|max|within|<=?)`
 const BORN = String.raw`(?:(?:which |that )?(?:were |was |are |is )?(?:started|founded|incorporated|registered|set up|established|formed|born)\s+)?`
 
@@ -35,6 +41,29 @@ function near(a, b) {   // one letter wrong, missing or too many; two in a long 
 const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1)
 const year = new Date().getFullYear()
 const re = t => new RegExp(t, 'g')
+
+// every district and town that can be looked for, with its other spellings
+function placeNames() {
+  const spots = [...D.district.d.map(n => [n, 'district']), ...D.city.d.filter(n => /^[A-Z][a-z]+$/.test(n) && !D.district.d.includes(n)).map(n => [n, 'city'])].filter(x => x[0])
+  const where = new Map(spots.map(x => [x[0].toLowerCase(), x])); for (const [a, b] of Object.entries(PLACES)) { const x = spots.find(y => y[0] === b); if (x) where.set(a, x) }
+  return where
+}
+export function placeOf(name) {
+  const w = name.toLowerCase().replace(/\b(?:district|city|town)\b/g, '').trim(), where = placeNames()
+  return where.get(w) || (w.length > 5 ? [...where].find(([k]) => k.length > 5 && k[0] === w[0] && near(k, w))?.[1] : null) || null
+}
+export function settle(got, says) {
+  if (got.city.size && got.district.size) for (const c of got.city) {   // a town and a district together: both are looked for by district
+    const j = D.city.d.indexOf(c), n = new Map(); D.city.i.forEach((v, i) => { if (v === j) n.set(D.district.i[i], (n.get(D.district.i[i]) || 0) + 1) })
+    const d = D.district.d[[...n].sort((a, b) => b[1] - a[1])[0]?.[0]]
+    if (d && got.district.has(d) && got.district.size === 1) got.district.clear()
+    else if (d) { got.city.delete(c); got.district.add(d); says.push(`${c} was read as the whole of ${d} district.`) }
+  }
+}
+
+// What was left out asks for something no filter has, or says “not”. An AI can't help with that, so it isn't asked.
+const HOPELESS = new Set(`fast growing growth slow employee employees staff people workers owner owners family run promoter-led director directors phone email contact website address news loan loans debt free valuation margin margins ebitda cheap expensive undervalued best good better strong weak rich poor famous popular risky risk safe`.split(' '))
+export const hopeless = left => left.length > 0 && left.every(t => /^(?:not|except|excluding|exclude|other than|outside|without|avoid)\b/.test(t) || /%|percent|\b(?:employees|people|staff|workers)\b/.test(t) || t.split(/[ -]+/).every(w => HOPELESS.has(w)))
 
 export function read(question) {
   const f = blankFilters(), says = [], left = [], topics = []
@@ -81,18 +110,19 @@ export function read(question) {
 
   // ---- amounts, in ₹ Crores
   const cr = (n, u) => String(+(n * (u ? worth(u) : n >= 1e5 ? 1e-7 : 1)).toFixed(4))   // a long number with no unit is in rupees
-  const rs = n => n < 1 ? `₹${+(n * 100).toFixed(2)} L` : `₹${n} Cr`
+  const rs = x => (n => n < 1 ? `₹${+(n * 100).toFixed(2)} L` : `₹${n} Cr`)(Math.abs(x))
   // a figure named with no amount beside it. An amount elsewhere may belong to it, so that amount is never guessed to be revenue
   const loose = /\b(?:authori[sz]ed|paid[- ]?up|capital(?! goods| market)|equity|funding|valuation|debts?(?! free)|loans?|ebitda|net ?worth|assets|income)\b/.test(s.replace(re(`${about}(?:between |of )?(?:${MORE}|${LESS})? ?${A}(?: ?(?:to|and|-|till) ?${A})?${after}`), m => re(`\\b${FIGURE}\\b`).test(m) ? ' ' : m))
   const money = (what, lo, hi, m, guess) => {
     what = (what || '').replace(/-/g, ' ')
-    const [a, b] = dollars || !what && loose || /authori|profit|ebitda|margin|valuation|debt|loan|worth|assets|income/.test(what) ? [] : /capital|paid/.test(what) ? ['cap0', 'cap1'] : /equity|funding/.test(what) ? ['eq0', 'eq1'] : ['rev0', 'rev1']
+    const [a, b] = dollars || !what && loose || /ebitda|margin|valuation|debt|loan|worth|assets|income/.test(what) ? [] : /authori/.test(what) ? ['auth0', 'auth1'] : /profit|loss/.test(what) ? ['pr0', 'pr1'] : /capital|paid/.test(what) ? ['cap0', 'cap1'] : /equity|funding/.test(what) ? ['eq0', 'eq1'] : ['rev0', 'rev1']
     if (!a) { miss(m); known--; return }
+    if (/loss/.test(what)) { [lo, hi] = [hi === null ? null : String(-hi), lo === null ? null : String(-lo)]; f.result = 'loss' }   // a loss of 5 or more is a profit of -5 or less
     if (lo !== null) f[a] = lo
     if (hi !== null) f[b] = hi
-    const name = { cap0: 'paid-up capital', eq0: 'equity raised', rev0: 'revenue' }[a]
-    if (guess) says.push(`“${guess}” was read as ${name} from ${rs(lo)}.`)
-    else if (a === 'cap0' && /\b(?:above|over|than|more|greater|higher|bigger|larger|below|under|less|>|<)(?!=)/.test(m)) says.push(`Companies at exactly ${rs(lo ?? hi)} are included.`)
+    const name = { cap0: 'paid-up capital', auth0: 'authorised capital', pr0: 'net profit', eq0: 'equity raised', rev0: 'revenue' }[a], loss = /loss/.test(what)
+    if (guess) says.push(`“${guess}” was read as ${loss ? 'a loss' : name} from ${rs(lo ?? hi)}.`)
+    else if ((a === 'cap0' || a === 'auth0') && /\b(?:above|over|than|more|greater|higher|bigger|larger|below|under|less|>|<)(?!=)/.test(m)) says.push(`Companies at exactly ${rs(lo ?? hi)} are included.`)
   }
   take(re(`${about}(?:between |from |of )?${A} ?(?:to|and|-|till) ?${A}${after}`), (m, w, a, u, b, v, x) => { if (!u && !v && +a > 1900 && +b > 1900 && !w && !x) return false; money(w || x, cr(a, u || v), cr(b, v || u), m) })
   take(re(`${about}${MORE} ?${A}${after}`), (m, w, a, u, x) => money(w || x, cr(a, u), null, m))
@@ -132,23 +162,21 @@ export function read(question) {
   }
 
   // ---- places
-  const spots = [...D.district.d.map(n => [n, 'district']), ...D.city.d.filter(n => /^[A-Z][a-z]+$/.test(n) && !D.district.d.includes(n)).map(n => [n, 'city'])].filter(x => x[0])
-  const where = new Map(spots.map(x => [x[0].toLowerCase(), x])); for (const [a, b] of Object.entries(PLACES)) { const x = spots.find(y => y[0] === b); if (x) where.set(a, x) }
+  const where = placeNames()
   const got = { district: new Set(), city: new Set() }
   const place = x => { got[x[1]].add(x[0]); seq += 'p' }
-  take(re(`\\b(near|around|close to|nearby)?\\s*(${[...where.keys()].sort((a, b) => b.length - a.length).join('|')})(?: district| city| side| area)?\\b`), (m, n, w) => { place(where.get(w)); if (n) says.push(`“${m.trim()}” was read as ${where.get(w)[0]} only.`) })
+  take(re(`\\b(near|around|close to|nearby)?\\s*(${[...where.keys()].sort((a, b) => b.length - a.length).join('|')})(?: district| city| side| area)?\\b`), (m, n, w) => {
+    const x = where.get(w), next = n && x[1] === 'district' ? (NEAR[x[0]] || '').split(' ').filter(d => D.district.d.includes(d) && d) : []
+    place(x); next.forEach(d => got.district.add(d))
+    if (n) says.push(next.length ? `“${m.trim()}” was read as ${list([x[0], ...next])}.` : `“${m.trim()}” was read as ${x[0]} only.`)
+  })
   s = s.replace(/[a-z]{6,}/g, w => {
     if (STOP.has(w) || CANT.has(w) || TOPICS.has(stem(w))) return w
     const x = [...where].find(([k]) => k.length > 5 && k[0] === w[0] && near(k, w))
     if (!x) return w
     known++; place(x[1]); says.push(`“${w}” was read as ${x[1][0]}.`); return ' | '
   })
-  if (got.city.size && got.district.size) for (const c of got.city) {   // a town and a district together: both are looked for by district
-    const j = D.city.d.indexOf(c), n = new Map(); D.city.i.forEach((v, i) => { if (v === j) n.set(D.district.i[i], (n.get(D.district.i[i]) || 0) + 1) })
-    const d = D.district.d[[...n].sort((a, b) => b[1] - a[1])[0]?.[0]]
-    if (d && got.district.has(d) && got.district.size === 1) got.district.clear()
-    else if (d) { got.city.delete(c); got.district.add(d); says.push(`${c} was read as the whole of ${d} district.`) }
-  }
+  settle(got, says)
   if (got.district.size) f.sel.district = [...got.district]
   if (got.city.size) f.sel.city = [...got.city]
 
@@ -183,5 +211,5 @@ export function read(question) {
   f.does = [...new Set(topics)].join(', ')
   if (/t+p+t+p/.test(seq)) says.push(`This looks for ${list([...new Set(topics)])} in ${list([...got.district, ...got.city])}, not one per place.`)
   const why = /^\s*(why|how (?!many)|compare|explain|should|will|when)\b/i.test(question)
-  return { ok: known > 0 && !why, sure: known > 0 && !left.length && !why, filters: f, sort, says, left }
+  return { ok: known > 0 && !why, sure: known > 0 && !left.length && !why, why, filters: f, sort, says, left }
 }

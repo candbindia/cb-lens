@@ -32,7 +32,7 @@ function derive() {
 
 export async function load() {
   const cached = await idb('readonly', s => s.get('snap'))
-  if (cached?.equity) {   // a copy saved by an older version has no equity column
+  if (cached?.auth_cap) {   // a copy saved by an older version has no authorised capital
     D = cached; index()
     const c = await sync()
     if (c !== 'reset') return
@@ -58,7 +58,7 @@ async function catchUp() {
   for (const r of c.rows) {
     let i = rowOf.get(r.id)
     if (i === undefined) { i = D.n++; D.id[i] = r.id; rowOf.set(r.id, i) }   // added since this list was fetched
-    for (const k of ['cin', 'name', 'inc', 'v', 'cap', 'revenue', 'profit', 'ebitda', 'equity']) D[k][i] = r[k]
+    for (const k of ['cin', 'name', 'inc', 'v', 'cap', 'auth_cap', 'revenue', 'profit', 'ebitda', 'equity']) D[k][i] = r[k]
     for (const k of ['district', 'city', 'pin', 'entity_type', 'status', 'screen', 'ipo']) D[k].i[i] = code(k, r[k])
     for (const k of ['sectors', 'subsectors']) D[k].i[i] = r[k].map(t => code(k, t))
     for (const k in D.custom) delete D.custom[k][i]
