@@ -73,6 +73,7 @@ export function read(question) {
   // “10 lakhs above”, “not less than 10”, “greater then”: one way of saying each
   s = s.replace(/\b(more|greater|bigger|larger|higher|less|lesser|lower|smaller) ?th[ae]n\b/g, '$1 than').replace(/\b(?:not|no) (?:less|lesser|lower) than\b/g, 'at least').replace(/\b(?:not|no) (?:more|greater|higher) than\b|\bnot (?:exceeding|above|over)(?= \d)/g, 'at most').replace(/\bnot (?:below|under)(?= \d)/g, 'at least').replace(/ ([<>]=?) ?(?=\d)/g, ' $1 ')
   s = s.replace(re(`(\\d+(?:\\.\\d+)?) (${UNIT}) (?:and |or |& )?(?:above|more|over|plus|upwards|onwards|minimum)(?= |$)(?! (?:than )?\\d)`), 'above $1 $2').replace(re(`(\\d+(?:\\.\\d+)?) (${UNIT}) (?:and |or |& )?(?:below|less|under|maximum)(?= |$)(?! (?:than )?\\d)`), 'below $1 $2').replace(re(`(?:${MORE}) (?=above \\d)`), '').replace(re(`(?:${LESS}) (?=below \\d)`), '')
+  s = s.replace(/ (?:(?:is|are|was|were|of|at) )?(?:exactly|precisely|(?:exactly )?equals?(?: to)?|(?<![<>] ?)=)(?: (?:rupees|exactly|to|of))? ?(?=\d)/g, ' exactly ')
   const dollars = /\$|\busd\b|\bdollars?\b/.test(s)
   s = s.replace(/\bhow many\b/g, ' ').replace(/\bit (?=compan|firm|sector|industr|park|exporter)/g, 'software ')
   const take = (re, fn) => { s = s.replace(re, (...m) => { const r = fn(...m); if (r === false) return m[0]; known++; return ' | ' }) }
@@ -112,7 +113,7 @@ export function read(question) {
   const cr = (n, u) => String(+(n * (u ? worth(u) : n >= 1e5 ? 1e-7 : 1)).toFixed(4))   // a long number with no unit is in rupees
   const rs = x => (n => n < 1 ? `₹${+(n * 100).toFixed(2)} L` : `₹${n} Cr`)(Math.abs(x))
   // a figure named with no amount beside it. An amount elsewhere may belong to it, so that amount is never guessed to be revenue
-  const loose = /\b(?:authori[sz]ed|paid[- ]?up|capital(?! goods| market)|equity|funding|valuation|debts?(?! free)|loans?|ebitda|net ?worth|assets|income)\b/.test(s.replace(re(`${about}(?:between |of )?(?:${MORE}|${LESS})? ?${A}(?: ?(?:to|and|-|till) ?${A})?${after}`), m => re(`\\b${FIGURE}\\b`).test(m) ? ' ' : m))
+  const loose = /\b(?:authori[sz]ed|paid[- ]?up|capital(?! goods| market)|equity|funding|valuation|debts?(?! free)|loans?|ebitda|net ?worth|assets|income)\b/.test(s.replace(re(`${about}(?:between |of |exactly )?(?:${MORE}|${LESS})? ?${A}(?: ?(?:to|and|-|till) ?${A})?${after}`), m => re(`\\b${FIGURE}\\b`).test(m) ? ' ' : m))
   const money = (what, lo, hi, m, guess) => {
     what = (what || '').replace(/-/g, ' ')
     const [a, b] = dollars || !what && loose || /ebitda|margin|valuation|debt|loan|worth|assets|income/.test(what) ? [] : /authori/.test(what) ? ['auth0', 'auth1'] : /profit|loss/.test(what) ? ['pr0', 'pr1'] : /capital|paid/.test(what) ? ['cap0', 'cap1'] : /equity|funding/.test(what) ? ['eq0', 'eq1'] : ['rev0', 'rev1']
@@ -124,7 +125,8 @@ export function read(question) {
     if (guess) says.push(`“${guess}” was read as ${loss ? 'a loss' : name} from ${rs(lo ?? hi)}.`)
     else if ((a === 'cap0' || a === 'auth0') && /\b(?:above|over|than|more|greater|higher|bigger|larger|below|under|less|>|<)(?!=)/.test(m)) says.push(`Companies at exactly ${rs(lo ?? hi)} are included.`)
   }
-  take(re(`${about}(?:between |from |of )?${A} ?(?:to|and|-|till) ?${A}${after}`), (m, w, a, u, b, v, x) => { if (!u && !v && +a > 1900 && +b > 1900 && !w && !x) return false; money(w || x, cr(a, u || v), cr(b, v || u), m) })
+  take(re(`${about}(?:between |from |of |exactly )?${A} ?(?:to|and|-|till) ?${A}${after}`), (m, w, a, u, b, v, x) => { if (!u && !v && +a > 1900 && +b > 1900 && !w && !x) return false; money(w || x, cr(a, u || v), cr(b, v || u), m) })
+  take(re(`${about}\\bexactly ${A}${after}`), (m, w, a, u, x) => money(w || x, cr(a, u), cr(a, u), m))
   take(re(`${about}${MORE} ?${A}${after}`), (m, w, a, u, x) => money(w || x, cr(a, u), null, m))
   take(re(`${about}${LESS} ?${A}${after}`), (m, w, a, u, x) => money(w || x, null, cr(a, u), m))
   take(re(`${about}\\b(\\d+(?:\\.\\d+)?) (${UNIT})(?![a-z])${after}`), (m, w, a, u, x) => money(w || x, cr(a, u), null, m, `${a} ${u}`))

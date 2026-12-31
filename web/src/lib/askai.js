@@ -51,7 +51,7 @@ export function merge(r, form) {
   for (const t of form.team) if (D.columns.some(c => c.key === t.key)) { const k = 'custom.' + t.key; if (!f.sel[k]?.includes(t.choice)) { f.sel[k] = [...(f.sel[k] || []), t.choice]; set.add('team') } }
   if (ORDER[form.order] && String(r.sort) === 'revenue,true' && String(ORDER[form.order]) !== 'revenue,true') { sort = ORDER[form.order]; set.add('order') }
 
-  const span = (a, b) => { const c = x => `₹${x} Cr`; return a && b ? `${c(a)} to ${c(b)}` : a ? `from ${c(a)}` : b ? `up to ${c(b)}` : '' }
+  const span = (a, b) => { const c = x => `₹${x} Cr`; return a && a === b ? `exactly ${c(a)}` : a && b ? `${c(a)} to ${c(b)}` : a ? `from ${c(a)}` : b ? `up to ${c(b)}` : '' }
   const meaning = k => {
     if (RANGE[k]) { const [a, b, name] = RANGE[k], s = span(f[a], f[b]); return s && `${name} ${s}` }
     if (k === 'business') return f.does && `“${f.does}”`

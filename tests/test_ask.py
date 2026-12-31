@@ -56,6 +56,11 @@ textile companies with profit above 10 crore | {W}textile, {NP}from 10 |
 insolvent companies in Coimbatore | Under CIRP, Coimbatore |
 coir exporters near Pollachi | {W}coir, Pollachi |
 leather exporters around Vellore with more than 50 crore sales | {W}leather, Vellore, Ranipet, Tirupattur, {R}from 50 |
+paid up capital equals to 10 lakhs | {P}0.1 |
+companies in Madurai with paid up capital = 10 lakhs | Madurai, {P}0.1 |
+paid up capital is exactly 7 lakhs in Salem | Salem, {P}0.07 |
+authorised capital equal to 1 crore in Erode | Erode, {AC}1 |
+revenue >= 50 cr in Karur | Karur, {R}from 50 |
 textile companies near Erode | {W}textile, Erode, Tiruppur, Namakkal, Karur |
 who are the biggest builders in Chennai | {W}builders, Chennai |
 companies registered last year in Coimbatore | Coimbatore, {I}{Y - 1} |

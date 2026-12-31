@@ -37,7 +37,7 @@ export function run(f, sortKey, desc) {
   const money = (v, lo, hi, blank) => {
     if (lo === null && hi === null) return !blank || v === null
     if (v === null) return !!blank
-    return (lo === null || v >= lo * 1e7) && (hi === null || v <= hi * 1e7)
+    return (lo === null || v >= lo * 1e7 - .5) && (hi === null || v <= hi * 1e7 + .5)   // half a rupee either way, so an exact amount is found
   }
   const e0 = lim(f.eq0), e1 = lim(f.eq1), a0 = lim(f.auth0), a1 = lim(f.auth1), p0 = lim(f.pr0), p1 = lim(f.pr1)
   const tests = Object.entries(f.range).map(([key, r]) => {

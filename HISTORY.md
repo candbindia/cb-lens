@@ -19,7 +19,7 @@ Newest changes are at the top. "Admin" means only people with the Admin role see
 - What it can't filter by, such as "fast-growing", is shown as **Left out**. A question that isn't a list says so and leaves your list alone.
 - New filter **What they do**: finds companies by tag or by a word in the name. Each tag and word can be switched off. The table says "Found by" where only the name matched.
 - Everything happens in the browser. Nothing is sent anywhere.
-- `web/src/lib/topics.js` holds the kinds of business, one line each, so more are easy to add. `web/src/lib/ask.js` reads the question. `tests/test_ask.py` checks 81 questions.
+- `web/src/lib/topics.js` holds the kinds of business, one line each, so more are easy to add. `web/src/lib/ask.js` reads the question. `tests/test_ask.py` checks 86 questions.
 
 ## 22. Nightly backup (comes in its own zip)
 - GitHub copies the online database every night at about 2 am, loads the copy into an empty database to prove it works, locks it with a passphrase, and keeps it under Actions.
