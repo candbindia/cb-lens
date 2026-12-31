@@ -4,6 +4,7 @@
   import { api } from '../lib/api.js'
   import { D, str, tags, custom, stage, sync } from '../lib/store.js'
   import { run, blankFilters, BLANK } from '../lib/engine.js'
+  import { hits, byName } from '../lib/topics.js'
   import { app, toggle, toast, go, openProfile, rest, loadViews } from '../lib/state.svelte.js'
   import { money, num, pct } from '../lib/format.js'
   import { median } from '../lib/stats.js'
@@ -55,7 +56,14 @@
   const plain = f => JSON.stringify({ ...blankFilters(), ...f, sel: Object.fromEntries(Object.entries(f.sel || {}).filter(x => x[1].length).sort()) })
   let current = $derived(plain($state.snapshot(app.filters)))
   const same = f => plain($state.snapshot(f)) === current
-  const use = f => { app.filters = { ...blankFilters(), ...f }; pop = '' }
+  const use = f => { app.filters = { ...blankFilters(), ...f }; app.asked = null; pop = '' }
+  const clear = () => { app.filters = blankFilters(); app.asked = null }
+  // the question stays above the list while its filters are on; one that could not be read goes at the next change
+  $effect(() => { const a = app.asked; if (a && (a.ok ? !on && !/\ball\b/i.test(a.q) : a.start !== JSON.stringify(app.filters))) app.asked = null })
+  const again = () => { const i = document.querySelector('header input'); i?.focus(); i?.select() }
+  // found by a word in the name only, and those that match but have no revenue figure
+  let named = $derived.by(() => { app.rev; const h = app.filters.does ? hits(app.filters.does, $state.snapshot(app.filters.skip)) : null; return h ? result.rows.reduce((a, i) => a + (h.at[i] === 2), 0) : 0 })
+  let unknown = $derived.by(() => { app.rev; const f = app.filters; return app.asked?.ok && (f.rev0 || f.rev1) && !f.revBlank ? run({ ...$state.snapshot(f), revBlank: true }, 'name', false).total - result.total : 0 })
 
   let facet = $derived(Object.fromEntries(result.facets.map(x => [x.key, x])))
   // back to the top when the question changes, not when a colleague's edit arrives or on coming back from a company
@@ -89,6 +97,7 @@
       if (said) out.push({ text: `${label} ${said}`, clear: () => { f[a] = ''; f[b] = ''; if (blank) f[blank] = false } })
     }
     add('Incorporated', 'y0', 'y1'); add('Revenue ₹ Cr', 'rev0', 'rev1', 'revBlank'); add('Equity raised ₹ Cr', 'eq0', 'eq1', 'eqBlank'); add('Paid-up capital ₹ Cr', 'cap0', 'cap1')
+    if (f.does && hits(f.does, $state.snapshot(f.skip))) out.unshift({ first: true, text: `What they do: ${f.does.trim()}${f.skip.length ? `, ${f.skip.length} off` : ''}`, clear: () => { f.does = ''; f.skip = [] } })
     if (f.pin) out.push({ text: `PIN code ${f.pin}`, clear: () => f.pin = '' })
     if (f.result) out.push({ text: f.result === 'profit' ? 'Made a profit' : 'Made a loss', clear: () => f.result = '' })
     if (f.q.trim()) out.push({ text: `“${f.q.trim()}”`, clear: () => f.q = '' })
@@ -105,8 +114,8 @@
     if (result.total || !on) return null
     const f = $state.snapshot(app.filters), tries = []
     for (const k of Object.keys(f.sel)) if (f.sel[k].length) tries.push([(facet[k]?.label || k).toLowerCase(), g => { g.sel[k] = [] }])
-    const range = (label, ...keys) => { if (keys.some(k => f[k])) tries.push([label, g => { for (const k of keys) g[k] = blankFilters()[k] }]) }
-    range('incorporation year', 'y0', 'y1'); range('revenue', 'rev0', 'rev1', 'revBlank'); range('equity raised', 'eq0', 'eq1', 'eqBlank'); range('paid-up capital', 'cap0', 'cap1'); range('PIN code', 'pin'); range('profit or loss', 'result'); range('search', 'q')
+    const range = (label, ...keys) => { if (keys.some(k => f[k]?.length || f[k] === true)) tries.push([label, g => { for (const k of keys) g[k] = blankFilters()[k] }]) }
+    range('what they do', 'does', 'skip'); range('incorporation year', 'y0', 'y1'); range('revenue', 'rev0', 'rev1', 'revBlank'); range('equity raised', 'eq0', 'eq1', 'eqBlank'); range('paid-up capital', 'cap0', 'cap1'); range('PIN code', 'pin'); range('profit or loss', 'result'); range('search', 'q')
     for (const k of Object.keys(f.range)) tries.push([D.columns.find(c => c.key === k)?.label || k, g => { delete g.range[k] }])
     let best = null
     for (const [label, off] of tries) { const g = structuredClone(f); off(g); const n = run(g, 'name', false).total; if (n && (!best || n > best.n)) best = { label, n, off } }
@@ -179,8 +188,8 @@
 
 {#snippet nothing()}
   <div class="empty"><b>No companies match</b>{#if app.filters.q.trim() && !hint?.n || hint?.label === 'search'}<p>Not in the list yet? <button class="link" onclick={() => adding = app.filters.q.trim()}>Add “{app.filters.q.trim()}”</button></p>{/if}
-            {#if hint}<p>The {hint.label} filter removes the most. Without it, {num(hint.n)} {hint.n === 1 ? 'company matches' : 'companies match'}.</p><div class="row"><button class="btn primary" onclick={() => { const f = $state.snapshot(app.filters); hint.off(f); app.filters = f }}>Remove the {hint.label} filter</button><button class="btn" onclick={() => app.filters = blankFilters()}>Clear all</button></div>
-            {:else}<p>Taking off any one filter still leaves nothing.</p><button class="btn primary" onclick={() => app.filters = blankFilters()}>Clear all</button>{/if}</div>
+            {#if hint}<p>The {hint.label} filter removes the most. Without it, {num(hint.n)} {hint.n === 1 ? 'company matches' : 'companies match'}.</p><div class="row"><button class="btn primary" onclick={() => { const f = $state.snapshot(app.filters); hint.off(f); app.filters = f }}>Remove the {hint.label} filter</button><button class="btn" onclick={clear}>Clear all</button></div>
+            {:else}<p>Taking off any one filter still leaves nothing.</p><button class="btn primary" onclick={clear}>Clear all</button>{/if}</div>
 {/snippet}
 
 <div class="layout" class:open={panel}>
@@ -230,10 +239,17 @@
       <button class:on={quick === 'Loss-making'} aria-pressed={quick === 'Loss-making'} onclick={() => setQuick('Loss-making', [])}>Loss-making</button>
       {#if result.total}<p class="mut"><span><b>{pct(overview.active / result.total)}</b> active</span><span><b>{money(overview.median)}</b> median revenue of {num(overview.withRevenue)}</span><span><b>{overview.known ? pct(overview.good / overview.known) : 'n/a'}</b> of {num(overview.known)} made a profit</span></p>{/if}
     </div>{/if}
-    {#if on}<div class="chips">
+    {#if app.asked && !app.asked.ok}<div class="asked bad" role="status"><div><b>“{app.asked.q}”</b><p>{app.asked.left.length ? `The app can’t filter by “${app.asked.left.join('”, “')}”.` : 'This can’t be turned into a list.'} Try a business, a place, an amount or a year. Your list was not changed.</p></div><button class="btn" onclick={again}>Change question</button></div>{/if}
+    {#if on || app.asked?.ok}<div class={app.asked?.ok ? 'asked' : ''}>{#if app.asked?.ok}<div class="q"><b>“{app.asked.q}”</b><button class="btn" onclick={again}>Change question</button></div>{/if}
+      <div class="chips">{#if app.asked?.ok && on}<span>Filters set:</span>{/if}
+      {#each limits.filter(l => l.first) as l (l.text)}<button class="chip" aria-label="Remove filter {l.text}" onclick={l.clear}>{l.text} ×</button>{/each}
       {#each chips as c (c.k + c.x)}<button class="chip" aria-label="Remove filter {c.x}" onclick={() => toggle(c.k, c.x)}>{c.x === BLANK ? (facet[c.k]?.label || '') + ' blank' : c.x} ×</button>{/each}
-      {#each limits as l (l.text)}<button class="chip" aria-label="Remove filter {l.text}" onclick={l.clear}>{l.text} ×</button>{/each}
-      <button class="link" onclick={() => app.filters = blankFilters()}>Clear all</button></div>{/if}
+      {#each limits.filter(l => !l.first) as l (l.text)}<button class="chip" aria-label="Remove filter {l.text}" onclick={l.clear}>{l.text} ×</button>{/each}
+      {#if on}<button class="link" onclick={clear}>Clear all</button>{/if}</div>
+      {#if app.asked?.ok}{#each app.asked.says as m}<p>{m}</p>{/each}
+        {#if named}<p>{num(named)} of these {named === 1 ? 'was' : 'were'} found by a word in the name, because the tags say something else or are missing.</p>{/if}
+        {#if unknown}<p>{num(unknown)} more {unknown === 1 ? 'matches but has' : 'match but have'} no revenue figure. <button class="link" onclick={() => app.filters.revBlank = true}>Show {unknown === 1 ? 'it' : 'them'} too</button></p>{/if}
+        {#if app.asked.left.length}<p class="left"><b>Left out:</b> “{app.asked.left.join('”, “')}”. The app can’t filter by this.</p>{/if}{/if}</div>{/if}
 
     {#if charts}
       <div class="chartbox">{#if result.total}
@@ -250,8 +266,9 @@
           <div class="body" style="height:{result.total * H}px">
             {#each visible as i, n (i)}
               {@const t = (app.rev, STAGE[stage(i)])}
+              {@const w = named ? byName(app.filters.does, app.filters.skip, i) : ''}
               <div class="tr" style="top:{(first + n) * H}px;height:{H}px;grid-template-columns:{grid}">
-                <button class="name" title={D.name[i]} onpointerenter={() => rest(D.id[i])} onpointerleave={() => rest()} onclick={() => open(i)}><Mono name={D.name[i]} sector={tags('sectors', i)[0]} size={phone ? 36 : 29} /><span class="nm"><span>{(app.rev, D.name[i])}</span>{#if phone}<small class="mut">{[str('district', i), tags('sectors', i)[0]].filter(Boolean).join(', ')}</small>{:else}<code>{D.cin[i]}</code>{/if}</span></button>
+                <button class="name" title={D.name[i]} onpointerenter={() => rest(D.id[i])} onpointerleave={() => rest()} onclick={() => open(i)}><Mono name={D.name[i]} sector={tags('sectors', i)[0]} size={phone ? 36 : 29} /><span class="nm"><span>{(app.rev, D.name[i])}</span>{#if phone}<small class="mut">{[str('district', i), tags('sectors', i)[0]].filter(Boolean).join(', ')}</small>{:else if w}<small class="mut">Found by “{w}” in the name</small>{:else}<code>{D.cin[i]}</code>{/if}</span></button>
                 {#if phone}<div class="ph"><b>{D.revenue[i] === null ? '' : money(D.revenue[i])}</b>{#if t}<span class="tag {t[1]}">{t[0]}</span>{/if}</div>{/if}
                 {#each columns as c (c[0])}
                   {#if c[3]}
@@ -294,6 +311,8 @@
   .pop form{display:grid;gap:10px;justify-items:start}.views+form{border-top:1px solid var(--line);padding-top:14px}.f{width:100%}.pop p{margin:0}
   .quick{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}.quick button{padding:5px 11px;border-radius:4px;font-weight:500}.quick button:hover{background:#DDE5EC}.quick button.on{background:var(--strong);color:#fff}
   .quick p{display:flex;flex-wrap:wrap;gap:0 20px;margin:0 0 0 auto}.quick b{color:var(--ink)}
+  .asked{background:var(--soft);border-radius:4px;padding:11px 14px;display:grid;gap:7px}.asked p{margin:0}.asked .chip{background:var(--card)}.q{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between}.q b,.bad b{font-size:16px;overflow-wrap:anywhere;min-width:0}
+  .left,.bad{background:var(--hot-bg);color:#5E2C0A}.left{border-radius:4px;padding:7px 10px}.bad{grid-template-columns:minmax(0,1fr) auto;align-items:center}.bad p{margin-top:3px}
   .chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.chip{background:#D9E6F8;color:#134A9C;border-radius:4px;padding:4px 9px;font-weight:500;max-width:100%;overflow:hidden;text-overflow:ellipsis}.chip:hover{background:#C7DAF4}
   .table{flex:1;display:flex;flex-direction:column;padding:0;min-height:0}.wider{margin:0;padding:6px 12px;border-bottom:1px solid var(--line);font-size:13px}
   .hintline{margin-left:6px}
@@ -321,5 +340,6 @@
   .ph{display:grid;justify-items:end;gap:3px;padding-right:12px!important}
   .empty{padding:34px 20px;max-width:34em}.empty b{font-size:17px}.empty p{margin:5px 0 13px}
   @media (max-width:800px){.layout.open .main{display:none}.filt{display:block}.main{padding:10px 0 0;gap:8px}.tools,.quick,.chips{padding:0 var(--page)}.pop{left:var(--page);right:var(--page);width:auto!important}.table{border-width:1px 0 0;border-radius:0}.chartbox{margin:0}}
-  @media (max-width:560px){.quick p,.see,.hintline{display:none}.quick button{padding:5px 8px}.tools .grow{display:none}.count{width:100%;margin:0}}
+  @media (max-width:800px){.asked{margin:0 var(--page)}.asked .chips{padding:0}.q{display:none}}
+  @media (max-width:560px){.bad{grid-template-columns:minmax(0,1fr);justify-items:start}.quick p,.see,.hintline{display:none}.quick button{padding:5px 8px}.tools .grow{display:none}.count{width:100%;margin:0}}
 </style>

@@ -1,9 +1,10 @@
 import { D, lower, custom, str, order } from './store.js'
+import { hits } from './topics.js'
 
 export const BASE_FACETS = [['district', 'District'], ['sectors', 'Sector'], ['subsectors', 'Sub-sector'], ['status', 'Status'],
   ['entity_type', 'Entity type'], ['city', 'City'], ['ipo', 'IPO verdict (3 years)'], ['screen', 'IPO rough screen (1 year)']]
 export const BLANK = '(blank)'
-export const blankFilters = () => ({ q: '', pin: '', y0: '', y1: '', cap0: '', cap1: '', rev0: '', rev1: '', revBlank: false, eq0: '', eq1: '', eqBlank: false, result: '', sel: {}, range: {} })
+export const blankFilters = () => ({ q: '', does: '', skip: [], pin: '', y0: '', y1: '', cap0: '', cap1: '', rev0: '', rev1: '', revBlank: false, eq0: '', eq1: '', eqBlank: false, result: '', sel: {}, range: {} })
 
 function facets() {
   const out = BASE_FACETS.map(([key, label]) => ({ key, label, values: D[key].d, multi: key === 'sectors' || key === 'subsectors', codes: D[key].i }))
@@ -50,8 +51,10 @@ export function run(f, sortKey, desc) {
     const t = (r.text || '').toLowerCase()
     return t ? i => String(custom(key, i)).toLowerCase().includes(t) : null
   }).filter(Boolean)
+  const does = f.does ? hits(f.does, f.skip)?.at : null   // “What they do”: by tag or by name
   let total = 0
   for (let i = 0; i < n; i++) {
+    if (does && !does[i]) continue
     if (q && !lower[i].includes(q)) continue
     if (pin && !str('pin', i).startsWith(pin)) continue
     if (y0 !== null || y1 !== null) { const y = D.inc[i] / 10000 | 0; if (!y || (y0 !== null && y < y0) || (y1 !== null && y > y1)) continue }

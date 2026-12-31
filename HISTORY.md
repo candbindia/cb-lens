@@ -2,6 +2,20 @@
 
 Newest changes are at the top. "Admin" means only people with the Admin role see it.
 
+## 23. Ask in the search box, part 1: no AI
+- Type a question such as "textile companies in Erode above ₹50 Cr" in the search box and press Enter. It becomes filters, which you see and can change. Names still come first.
+- It knows districts and towns (also Kovai, Trichy, and small spelling mistakes), about 65 kinds of business, amounts, years, profit or loss, status, company type, IPO screen, order, and your team's own choices.
+- What it can't filter by, such as "fast-growing", is shown as **Left out**. A question that isn't a list says so and leaves your list alone.
+- New filter **What they do**: finds companies by tag or by a word in the name. Each tag and word can be switched off. The table says "Found by" where only the name matched.
+- Everything happens in the browser. Nothing is sent anywhere.
+- `web/src/lib/topics.js` holds the kinds of business, one line each, so more are easy to add. `web/src/lib/ask.js` reads the question. `tests/test_ask.py` checks 57 questions.
+
+## 22. Nightly backup (comes in its own zip)
+- GitHub copies the online database every night at about 2 am, loads the copy into an empty database to prove it works, locks it with a passphrase, and keeps it under Actions.
+- `setup-nightly-backup.ps1` makes a login that can only read, and hands you the two secrets for GitHub. `test-backup.ps1` opens a backup on your PC, and can put it online after a disaster.
+- A backup that fails, or holds far fewer companies than the app, shows as failed.
+- Files: `.github/workflows/backup.yml`, `.github/backup.sh`.
+
 ## 21. Playground, part 2: filters, counts, Excel and the main data
 - **Filters** beside your list, from its own columns and from the app. Each choice shows how many rows it gives, such as how many want funding.
 - A column with a few answers that come back gets tick boxes, an amount gets From and To. Everything else, notes too, is found with **Find in this list**. "Funding, IPO advice" in one cell counts for both.

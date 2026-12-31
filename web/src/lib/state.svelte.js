@@ -1,6 +1,7 @@
 import { blankFilters } from './engine.js'
 import { api, warm } from './api.js'
-export const app = $state({ me: null, rev: 0, view: 'companies', filters: blankFilters(), sort: ['revenue', true], listTop: 0,
+import { read } from './ask.js'
+export const app = $state({ me: null, rev: 0, view: 'companies', filters: blankFilters(), sort: ['revenue', true], listTop: 0, asked: null,
   company: null, ipoTab: 'pipeline', compare: null, versus: null, compareMode: 'sector', play: null, cards: [], dirty: false, toast: '', views: [], part: 'upload' })
 
 // Every move to another page is a step in the browser's history, so Back, Esc and the page's own Back all do the same thing.
@@ -32,7 +33,16 @@ export function resetTrail() { trail = []; at = 0; app.dirty = false; history.re
 
 export function go(view, filters) {
   if (!visit({ view, cards: [] })) return
-  if (filters) { app.filters = { ...blankFilters(), ...filters }; app.listTop = 0 }
+  if (filters) { app.filters = { ...blankFilters(), ...filters }; app.listTop = 0; app.asked = null }
+}
+// a question typed in the search box sets the filters. One that can't be read leaves the list as it was, and says why.
+export function ask(q) {
+  q = q.trim()
+  if (app.view !== 'companies' && !visit({ view: 'companies', cards: [] })) return false
+  const r = read(q)
+  if (r.ok) { app.filters = r.filters; app.sort = r.sort; app.listTop = 0 } else if (app.filters.q.trim() === q) app.filters.q = ''
+  app.asked = { q, ok: r.ok, says: r.says, left: r.left, start: JSON.stringify(app.filters) }
+  return true
 }
 export const openProfile = p => visit({ view: 'company', company: p })
 // resting the pointer on a company starts fetching its page, so it is usually there by the time of the click
