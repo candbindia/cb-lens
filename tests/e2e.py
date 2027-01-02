@@ -125,7 +125,7 @@ with sync_playwright() as p:
     for _ in range(3): a.locator("#p-history tbody tr", has_text="EBITDA").nth(_ and 0).locator("button").click(); a.wait_for_timeout(900)
     a.screenshot(path="/tmp/s/ipo_profile.png")
     # admin: allow export for member
-    a.click("nav button:has-text('Admin')"); a.click("nav button:has-text('People')"); a.wait_for_selector("#a-people table")
+    a.click("nav button:has-text('Admin')"); a.click("nav button:has-text('People')"); a.wait_for_selector("#a-people .list")
     a.get_by_label("Export for member@cbci.test").check(); a.wait_for_timeout(800); a.screenshot(path="/tmp/s/admin.png")
     m.reload(); m.wait_for_selector("nav"); m.click("nav button:has-text('Companies')")
     check("export switched on for member", m.locator("button:has-text('Export')").is_enabled())

@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 from psycopg.types.json import Jsonb
-from . import asking, auth, compare, data, imports, matching, playground, rules, saving, upload
+from . import asking, auth, compare, data, imports, matching, people, playground, rules, saving, upload
 import load
 from .db import cut_off, read, tx, next_version
 
@@ -77,7 +77,7 @@ def bad(msg, code=400):
 # ---------- session and list ----------
 @app.get("/api/config")
 def config():
-    return {"mode": auth.MODE, "supabaseUrl": auth.SUPABASE_URL, "key": auth.KEY}
+    return {"mode": auth.MODE, "supabaseUrl": auth.SUPABASE_URL, "key": auth.KEY, "manage": auth.MANAGE}
 
 
 @app.post("/api/login")
@@ -87,13 +87,25 @@ def login(body: dict = Body(...)):
     return {"token": auth.local_login(str(body.get("email", "")), str(body.get("password", "")))}
 
 
+@app.post("/api/forgot")
+def forgot(body: dict = Body(...)):
+    return people.forgot(body.get("email"))
+
+
+@app.post("/api/password")
+def choose_password(request: Request, body: dict = Body(...), u=Depends(auth.anyone)):
+    return people.choose(u, request.headers["authorization"][7:], str(body.get("next") or ""))
+
+
 @app.get("/api/me")
 def me(u=Depends(auth.user)):
     with read() as c:
         x = c.execute(f"""select {data.THRESHOLDS} thresholds, (select count(*) from cbci.conflict) conflicts,
                                  (select count(*) from cbci.codissia) pipeline, (select count(*) from cbci.ipo_listing) listed,
                                  (select max(at) from cbci.upload where undone_at is null) uploaded,
-                                 (select count(*) from cbci.play_list where owner=%s) lists""", (u["email"],)).fetchone()
+                                 (select count(*) from cbci.play_list where owner=%s) lists, {people.ASKS} asks""", (u["email"],)).fetchone()
+    if u["role"] != "admin":
+        x.pop("asks")
     return {**u, **x, "ai": asking.ON, "thresholds": data.with_defaults(x["thresholds"])}
 
 
@@ -827,8 +839,27 @@ def admin_page(u=Depends(auth.admin)):
             (select count(*) from cbci.conflict) conflict_count,
             (select coalesce(json_object_agg(key, n),'{{}}') from (select x.key, count(*) n from cbci.company m, jsonb_each_text(m.custom) x
                 where m.custom <> '{{}}' and x.value <> '' group by x.key) f) filled,
-            {data.COLUMNS} columns, {data.THRESHOLDS} thresholds""").fetchone()
-    return {**x, "thresholds": data.with_defaults(x["thresholds"]), "defaults": rules.DEFAULTS}
+            {people.PAGE}, {data.COLUMNS} columns, {data.THRESHOLDS} thresholds""").fetchone()
+    return {**x, "manage": auth.MANAGE, "thresholds": data.with_defaults(x["thresholds"]), "defaults": rules.DEFAULTS}
+
+
+@app.post("/api/admin/people")
+def add_person(body: dict = Body(...), u=Depends(auth.admin)):
+    return people.add(body, u["email"])
+
+
+@app.post("/api/admin/people/{what}")
+def help_person(what: str, body: dict = Body(...), u=Depends(auth.admin)):
+    email = str(body.get("email") or "").strip().lower()
+    if what == "things":
+        return people.things(email)
+    if what == "password":
+        return people.new_password(email, u["email"])
+    if what == "delete":
+        return people.delete(email, str(body.get("typed") or ""), u["email"])
+    if what == "ignore":
+        return people.ignore(email)
+    bad("Not found", 404)
 
 
 @app.post("/api/admin/users")

@@ -23,6 +23,12 @@ export async function signIn(email, password) {
   keep({ token: j.token })
 }
 
+// can an Admin give new passwords inside the app
+export const canAskAdmin = async () => !!(await getConfig()).manage
+export const askAdmin = email => fetch('/api/forgot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) }).then(r => { if (!r.ok) throw new Error('That didn’t go through. Try again in a minute.') })
+// after a password from the Admin: choose one's own, then sign in with it
+export async function choosePassword(next) { const { email } = await api('/password', 'POST', { next }); await signIn(email, next) }
+
 // with Supabase each person can change their own password; in local mode an Admin sets it
 export const canChangePassword = async () => (await getConfig()).mode === 'supabase'
 export async function changePassword(email, now, next) {
@@ -36,7 +42,7 @@ let renewing = null
 // quiet: background work the person isn't waiting for, so nothing on screen shows it
 export async function api(path, method = 'GET', body, raw, quiet) {
   // matching a list's columns, or asking the AI, changes nothing in the database, so the pages in memory stay good
-  const write = method !== 'GET', changes = write && !raw && !path.startsWith('/admin/import') && path !== '/ask', ends = quiet ? [] : [begin(), ...(write ? [press()] : [])]
+  const write = method !== 'GET', changes = write && !raw && !path.startsWith('/admin/import') && path !== '/ask' && path !== '/admin/people/things', ends = quiet ? [] : [begin(), ...(write ? [press()] : [])]
   if (changes) outdated(true)
   try { return await send(path, method, body, raw) } finally { if (changes) outdated(true); ends.forEach(f => f()) }
 }

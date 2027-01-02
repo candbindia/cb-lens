@@ -2,6 +2,16 @@
 
 Newest changes are at the top. "Admin" means only people with the Admin role see it.
 
+## 27. Passwords and people, inside the app
+- **Forgot password?** on the sign-in page asks the Admin, who sees it in the app within a minute. The page answers the same whether or not the email has an account.
+- **Admin > People** adds a person, gives a new password and deletes a person, without opening Supabase.
+- A password from the Admin is shown once, works for 24 hours, and only lets the person choose their own. Anyone signed in with the old one is out.
+- Deleting a person removes their login, private lists and private views. Their edits, the history and shared views stay. The email must be typed to confirm, and nobody can delete themselves.
+- **Latest changes** lists who added, helped or deleted whom. Never a password.
+- Online this needs `SUPABASE_SECRET_KEY` in Railway. It stays on the server. Without it, People works as before.
+- If Supabase doesn't answer, nothing is changed in the app either.
+- `backend/app/people.py` does it. `tests/test_people.py` checks it, with a stand-in for Supabase.
+
 ## 26. Motion between pages
 - Opening a company, a comparison or a list slides in from the right. Going back slides in from the left. Another menu page rises gently.
 - It takes a quarter of a second and nothing waits for it. Filters, sorting, typing and tabs don't move.

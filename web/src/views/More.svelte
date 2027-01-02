@@ -8,7 +8,7 @@
 
 <div class="wrap"><section class="box"><h1>More</h1><p class="mut">Signed in as {app.me.email}</p>
   <button class="line" onclick={() => openIpo('listed')}>Listed IPOs<span class="mut">{num(app.me.listed)}</span></button>
-  {#if app.me.role === 'admin'}<button class="line" onclick={() => go('admin')}>Admin<span class="mut">{app.me.conflicts ? `${num(app.me.conflicts)} to review` : 'Uploads, people and rules'}</span></button>{/if}
+  {#if app.me.role === 'admin'}<button class="line" onclick={() => go('admin')}>Admin<span class="mut">{app.me.asks ? `${num(app.me.asks)} password ${app.me.asks === 1 ? 'request' : 'requests'}` : app.me.conflicts ? `${num(app.me.conflicts)} to review` : 'Uploads, people and rules'}</span></button>{/if}
   {#if app.views.length}<h3>Saved views</h3>{#each app.views as v (v.id)}<button class="line" onclick={() => go('companies', v.state)}>{v.name}<span class="mut">›</span></button>{/each}{/if}
   {#if onpassword}<button class="btn" onclick={onpassword}>Change password</button>{/if}
   <button class="btn" onclick={onleave}>Sign out</button>

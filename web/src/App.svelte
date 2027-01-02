@@ -2,7 +2,7 @@
   import { onMount, untrack } from 'svelte'
   import { api, warm, signedIn, signOut, canChangePassword } from './lib/api.js'
   import { load, sync, forget } from './lib/store.js'
-  import { app, go, back, moved, resetTrail, toast, openIpo, openPlay, openAdmin } from './lib/state.svelte.js'
+  import { app, go, back, moved, resetTrail, toast, openIpo, openPlay, openAdmin, refreshMe } from './lib/state.svelte.js'
   import Login from './views/Login.svelte'
   import Companies from './views/Companies.svelte'
   import Company from './views/Company.svelte'
@@ -21,7 +21,7 @@
   import { D } from './lib/store.js'
   import { num } from './lib/format.js'
 
-  let ready = $state(false), authed = $state(signedIn()), error = $state(''), menu = $state(false), ownPassword = $state(false), changing = $state(false), search = $state(), link = $state('live'), room = $state(innerWidth)
+  let ready = $state(false), authed = $state(signedIn()), error = $state(''), menu = $state(false), ownPassword = $state(false), choose = $state(false), changing = $state(false), search = $state(), link = $state('live'), room = $state(innerWidth)
   // wide or icons only: the person's choice is remembered, and a big screen starts wide
   let choice = $state((() => { try { return localStorage.getItem('cbci-side') } catch { return null } })())
   let wide = $derived(room > 1100 && (choice ? choice === 'wide' : room >= 1600))
@@ -31,19 +31,24 @@
     error = ''
     try {
       await Promise.all([api('/me').then(me => app.me = me), load()])
-      app.rev++; ready = true; authed = true; link = 'live'; ownPassword = await canChangePassword()
+      app.rev++; ready = true; authed = true; choose = false; link = 'live'; ownPassword = await canChangePassword()
     } catch (e) {
-      if (e.status === 401 || e.status === 403) { if (e.status === 403) toast(e.message); signOut(); await forget(); authed = false }
+      if (e.status === 428) { choose = true; authed = false }
+      else if (e.status === 401 || e.status === 403) { if (e.status === 403) toast(e.message); signOut(); await forget(); authed = false }
       else error = e.message
     }
   }
-  async function leave() { menu = false; app.dirty = false; signOut(); await forget(); ready = false; authed = false; app.me = null; app.view = 'companies'; app.views = []; app.part = 'upload'; resetTrail() }
+  async function leave() { menu = choose = false; app.dirty = false; signOut(); await forget(); ready = false; authed = false; app.me = null; app.view = 'companies'; app.views = []; app.part = 'upload'; resetTrail() }
 
-  let busy = false, missed = 0
+  let busy = false, missed = 0, beat = 0
   async function poll() {
     if (!ready || busy || document.hidden) return
     busy = true
-    try { if (await sync()) app.rev++; missed = 0; link = 'live' }
+    try {
+      if (await sync()) app.rev++; missed = 0; link = 'live'
+      // an Admin hears about a password request within a minute
+      if (app.me.role === 'admin' && ++beat % 12 === 0) { const n = app.me.asks; await refreshMe(); if (app.me.asks > n) toast('Someone needs a new password. See Admin, People.') }
+    }
     catch (e) { if (e.status === 401 || e.status === 403) { toast(e.message); leave() } else link = ++missed > 2 ? 'off' : 'slow' }
     busy = false
   }
@@ -71,6 +76,8 @@
   let on = $derived(app.view === 'ipo' ? app.ipoTab : { company: 'companies', compare: 'companies' }[app.view] || app.view)
   // on a phone, Listed IPOs and Admin live under More
   let lit = $derived(room <= 800 && ['listed', 'admin'].includes(on) ? 'more' : on)
+  // differences to settle and people who need a new password
+  let waiting = $derived((app.me?.conflicts || 0) + (app.me?.asks || 0))
   const to = part => { menu = false; openAdmin(part) }
 
   // ---- moving between pages. Opening something slides in from the right, going back from the left, another menu page rises.
@@ -97,13 +104,13 @@
 {#snippet fold()}<button class="fold" aria-label={wide ? 'Close sidebar' : 'Open sidebar'} title={wide ? 'Close sidebar' : 'Open sidebar'} onclick={flip}>{@render icon(wide ? 'thin' : 'wide')}</button>{/snippet}
 {#snippet item(id, label, count, open)}
   <button class={id} onpointerenter={() => AHEAD[id] && warm(AHEAD[id])} class:on={lit === id} aria-current={lit === id ? 'page' : undefined} onclick={open}>{@render icon(id)}<span>{label}</span>
-    {#if wide && count}<small>{count}</small>{/if}{#if id === 'admin' && app.me.conflicts}<em title="Differences to review">{app.me.conflicts}</em>{/if}</button>
+    {#if wide && count}<small>{count}</small>{/if}{#if id === 'admin' && waiting}<em title="Waiting for you">{waiting}</em>{/if}</button>
 {/snippet}
 <svelte:window bind:innerWidth={room} />
 
 {#if wait.on}<div class="wait" aria-hidden="true"><i></i></div>{/if}
 {#if !authed}
-  <Login onsignin={start} />
+  <Login onsignin={start} {choose} onleave={leave} />
 {:else if !ready}
   {#if error}<div class="fail box"><b>Couldn't load the companies</b><p>{error}. Check that the app is running, then try again.</p><div class="row"><button class="btn primary" onclick={start}>Try again</button><button class="btn" onclick={leave}>Sign out</button></div></div>
   {:else}<div style="padding:18px"><Skeleton tiles={4} rows={12} /></div>{/if}
@@ -130,6 +137,7 @@
       <header>
         <Search bind:this={search} />
         <span class="gap"></span>
+        {#if app.me.role === 'admin' && app.me.asks}<button class="review" onclick={() => to('people')}>{num(app.me.asks)} password {app.me.asks === 1 ? 'request' : 'requests'}</button>{/if}
         {#if app.me.role === 'admin' && app.me.conflicts}<button class="review" onclick={() => to('differences')}>{num(app.me.conflicts)} {app.me.conflicts === 1 ? 'change' : 'changes'} to review</button>{/if}
         <div class="me">
           <button aria-expanded={menu} title={app.me.email} onclick={() => menu = !menu}><i aria-hidden="true">{(app.me.name || app.me.email)[0].toUpperCase()}</i><span>{app.me.name || app.me.email.split('@')[0]}</span></button>

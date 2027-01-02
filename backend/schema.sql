@@ -77,6 +77,13 @@ create index if not exists play_row_company on cbci.play_row(company_id);
 alter table cbci.codissia add column if not exists source text not null default 'file';
 -- how many questions each person had read by AI, per day. The questions themselves are not kept
 create table if not exists cbci.ask_day(day date not null, who text not null, n int not null, primary key(day, who));
+-- a password given by an Admin works until temp_until, and only to choose one's own. Sign-ins from before signin_after are refused
+alter table cbci.app_user add column if not exists temp_until timestamptz;
+alter table cbci.app_user add column if not exists signin_after timestamptz;
+-- who asked for a new password on the sign-in page. After Ignore, asking again is not shown for an hour
+create table if not exists cbci.password_ask(email text primary key, at timestamptz not null default now(), quiet_until timestamptz);
+-- who added, deleted or helped whom. Never a password
+create table if not exists cbci.people_log(id serial primary key, at timestamptz not null default now(), who text not null, did text not null, person text not null);
 do $$ declare t text; begin
   for t in select tablename from pg_tables where schemaname='cbci' loop
     execute format('alter table cbci.%I enable row level security', t);

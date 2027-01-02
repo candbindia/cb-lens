@@ -13,7 +13,7 @@
   import IpoRules from '../parts/IpoRules.svelte'
 
   let data = $state.raw(null)
-  async function load() { try { await page('/admin', d => { data = d; app.me.conflicts = d.conflict_count }) } catch (e) { toast(e.message) } }
+  async function load() { try { await page('/admin', d => { data = d; app.me.conflicts = d.conflict_count; app.me.asks = d.asks.length }) } catch (e) { toast(e.message) } }
   onMount(load)
   // every save goes through here: tell the person, bring in the change, read the page again
   async function call(path, method, body, done = 'Saved') {
@@ -22,18 +22,18 @@
     await load()
     return ok
   }
-  let parts = $derived([['upload', 'Upload data', ''], ['differences', 'Differences', data?.conflict_count || ''], ['people', 'People', data?.users.length], ['columns', 'Team columns', data?.columns.length], ['rules', 'IPO rules', '']])
+  let parts = $derived([['upload', 'Upload data', ''], ['differences', 'Differences', data?.conflict_count || ''], ['people', 'People', data?.asks.length || data?.users.length], ['columns', 'Team columns', data?.columns.length], ['rules', 'IPO rules', '']])
 </script>
 
 <div class="admin">
-  <nav aria-label="Admin pages">{#each parts as [k, l, n]}<button class:on={app.part === k} aria-current={app.part === k ? 'page' : undefined} onclick={() => openAdmin(k)}><span>{l}</span>{#if n}<span class="n" class:hot={k === 'differences'}>{num(n)}</span>{/if}</button>{/each}</nav>
+  <nav aria-label="Admin pages">{#each parts as [k, l, n]}<button class:on={app.part === k} aria-current={app.part === k ? 'page' : undefined} onclick={() => openAdmin(k)}><span>{l}</span>{#if n}<span class="n" class:hot={k === 'differences' || k === 'people' && data?.asks.length > 0}>{num(n)}</span>{/if}</button>{/each}</nav>
   <div class="page">
     <!-- stays alive behind the other pages, so a file being checked isn't lost by looking elsewhere -->
     <div class="part" hidden={app.part !== 'upload'}><Upload onloaded={load} /></div>
     {#if app.part !== 'upload'}<div class="part" id="a-{app.part}">
       {#if !data}<div class="box"><Skeleton rows={8} /></div>
       {:else if app.part === 'differences'}<Differences {data} {call} />
-      {:else if app.part === 'people'}<People {data} {call} />
+      {:else if app.part === 'people'}<People {data} {call} {load} />
       {:else if app.part === 'columns'}<TeamColumns {data} {call} />
       {:else}<IpoRules {data} {call} />{/if}</div>{/if}
   </div>
