@@ -10,6 +10,7 @@ const STATUS = { active: /^Active$/, 'struck off': /^Strike off/, liquidation: /
 const TYPE = { 'private limited': 'Private Limited Company', 'public limited': 'Public Limited Company', llp: 'Limited Liability Partnership', 'non-profit': 'Non-Profit', 'one person': 'One Person Company' }
 const SIZE = { mainboard: ['Mainboard-scale'], sme: ['SME-scale'], 'mainboard or sme': ['Mainboard-scale', 'SME-scale'] }
 const ORDER = { 'largest revenue': ['revenue', true], 'smallest revenue': ['revenue', false], 'highest profit': ['profit', true], 'highest margin': ['margin', true], newest: ['inc', true], oldest: ['inc', false] }
+const PLAIN = new Set('belt region area side zone part kind type around about'.split(' '))   // these only go along with another word
 const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1)
 const bits = t => t.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2)
 const count = t => hits(t)?.at.reduce((a, v) => a + (v > 0), 0) || 0
@@ -77,7 +78,15 @@ export function merge(r, form) {
   const open = new Set(r.left.flatMap(bits))
   if (set.has('business')) terms.flatMap(bits).forEach(w => seen.add(w))
   for (const t of form.left_out) if (!r.ok && !r.left.length || bits(t).some(w => open.has(w) && !seen.has(w))) { put(t); bits(t).forEach(w => seen.add(w)) }
-  for (const t of r.left) { const b = bits(t); if (!b.length || !b.some(w => seen.has(w))) put(t) }
+  // word by word: “young” being explained says nothing about “organic” beside it
+  for (const t of r.left) {
+    if (!bits(t).length) { put(t); continue }
+    let run = []
+    for (const w of [...t.split(' '), '']) {
+      const b = bits(w), open = w && (b.length ? b.some(x => !seen.has(x) && !PLAIN.has(x)) : run.length > 0)
+      if (open) run.push(w); else { if (bits(run.join(' ')).length) put(run.join(' ')); run = [] }
+    }
+  }
   if (missed.length && !f.does) missed.forEach(put)
   const blank = JSON.stringify({ ...blankFilters(), sel: {} }), any = JSON.stringify({ ...f, sel: Object.fromEntries(Object.entries(f.sel).filter(x => x[1].length)) }) !== blank || set.has('order')
   return { ok: form.is_list && any, filters: f, sort, says, left, helped: set.size > 0 }

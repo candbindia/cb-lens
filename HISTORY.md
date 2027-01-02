@@ -8,6 +8,8 @@ Newest changes are at the top. "Admin" means only people with the Admin role see
 - It says what isn't counted, when one giant company makes up most of a total, and that Chennai may be incomplete.
 - "Typical" is the middle company. The average is shown beside it.
 - Pressing a bar or a place lists its companies. Changing a filter changes the answer.
+- Fixed: a word that neither the app nor the AI understood could vanish when the word beside it was understood. Each word is now checked, and shown as Left out.
+- Paper, packaging and printing are now three kinds of business, not one.
 - Growth and trends can't be answered, because each company has figures for one year only. It says so.
 - `web/src/lib/answer.js` reads the question and works the answer out in the browser. `web/src/parts/Answer.svelte` draws it. `tests/test_answers.py` works every number out again in the database.
 

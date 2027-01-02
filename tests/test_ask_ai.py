@@ -19,6 +19,7 @@ FORMS = {
     "mid-size food makers near Salem": MID,
     "companies that supply to big hospitals": {"business": ["medical equipment"], "revenue_min": 500, "guesses": [g("supply to big hospitals", "business")], "left_out": []},
     "promising old textile mills in Erode above 50 crore": {"business": ["textile"], "places": ["Erode"], "paid_up_capital_min": 50, "started_to": 2001, "revenue_min": 10, "guesses": [g("old", "started")], "left_out": ["promising"]},
+    "young organic food brands in the Kongu belt": {"business": ["food"], "places": ["Coimbatore", "Erode"], "started_from": 2022, "guesses": [g("young", "started"), g("Kongu belt", "places")]},
     "what should our sales team target in Karur": {"kind": "explain or advise"},
     "wonderful zorbing outfits": {"left_out": ["wonderful zorbing outfits"]},
     "marked warm ones in the Kongu belt": {"places": ["Coimbatore", "Erode", "Tiruppur", "Atlantis"], "team": [{"column": "Ask lead", "choice": "Warm"}, {"column": "Password", "choice": "x"}], "guesses": [g("Kongu belt", "places"), g("marked warm", "team")]},
@@ -90,6 +91,7 @@ try:
         check("then the AI's part", chips() == ["Dharmapuri", "Namakkal", "Revenue ₹ Cr 50 to 500", "Salem", "What they do: food makers"] and "also set" not in box(), (chips(), box())); check("it says what it assumed", "“mid-size” was read as revenue ₹50 Cr to ₹500 Cr." in box() and box().lower().count("near salem” was read as salem, namakkal and dharmapuri") == 1, box()); check("nothing left out", "Left out" not in box(), box())
         ask("companies that supply to big hospitals"); snap("g-supply"); check("a better business replaces the wrong one", "What they do: medical equipment" in chips(), box()); check("what the AI set without saying so is told", "The AI also set: revenue from ₹500 Cr" in box(), box())
         ask("promising old textile mills in Erode above 50 crore"); snap("g-mixed"); check("the app's own reading wins", chips() == ["Erode", "Incorporated up to 2001", "Revenue ₹ Cr from 50", "What they do: textile"], chips()); check("and the rest is left out", "Left out: “promising”" in box(), box())
+        ask("young organic food brands in the Kongu belt"); check("a word nobody explained is never dropped", "Left out: “organic”" in box() and "young”" not in box().split("Left out")[1], box())
         ask("marked warm ones in the Kongu belt"); check("team columns work", "Warm" in chips() and "Tiruppur" in chips(), box())
         FORMS["mid-size textile companies"] = {"business": ["textile"], "revenue_min": 50, "revenue_max": 500, "guesses": [g("mid-size", "revenue")]}; ask("mid-size textile companies by district")
         check("an answer whose filters the AI read", seen[-1][0]["messages"][-1]["content"] == "mid-size textile companies" and "Read by AI" in box() and "Revenue ₹ Cr 50 to 500" in chips() and "Coimbatore is biggest both ways: 78 textile companies" in box() and a.locator(".line").count() == 10, (seen[-1][0]["messages"][-1]["content"], box())); snap("g-answer")

@@ -28,7 +28,9 @@ steel, iron, metal, alloy | Metals and Alloys | steel, iron, metal, alloy, ispat
 chemical | Diversified Chemicals, Chemical Distributors, Agrochemicals, Paints and Coatings, Dyes Pigments and Inks | chemical, chem, paint, dye, coating
 plastic, polymer | Polymers | plastic, polymer, plast, *plast, polypack*
 rubber, tyre | | rubber, tyre, tread
-paper, packaging, printing, print | Packaging Products, Print Services, Food Packaging | paper, packag*, printer, printing, print, carton, corrugat*, offset
+printing, print, printer, printing press | Print Services | printer, printing, print, offset, graphics
+packaging, package, packing, carton | Packaging Products, Food Packaging, Packaging and Labeling Services, Transport Packaging, Packaging Tech | packag*, packing, carton, corrugat*, polypack*
+paper, paper mill, paper board | | paper, paper board, kraft
 medical equipment, medical device, surgical | Medical Device Distributors, Traditional Medical Devices, Medical Supplies and Consumables, Diversified Medical Devices | medical device, medical equipment, medical system, surgical*, medi equip*, bio medical, biomedical
 pharma, pharmaceutical, medicine, drug | Traditional Pharmaceuticals, Pharmaceutical Distributors, Diversified Pharmaceuticals, Biopharma Outsourcing, Pharmacies | pharma*, drug, medicine, laborator*, remedies
 hospital, healthcare, health, clinic, medical | Hospitals, Hospital Chains, Clinics, Clinic Chains, Clinical Laboratories, Medical Device Distributors, Traditional Medical Devices, Medical Supplies and Consumables | hospital, health*, clinic, medical, medicare, dental, eye care, diagnostic
