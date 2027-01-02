@@ -24,7 +24,9 @@ pump, motor pump | | pump
 valve | | valve
 engineering, machinery, machine, equipment, tool | Industrial Automation Equipment, Construction Equipment and Machinery, Industrial Robotics, Contract Manufacturers | engineering, engineer, machin*, equipment, tool, precision, hydraulic, gear
 foundry, casting, forging | | casting, foundr*, forging, forge, alloy casting
-steel, iron, metal, alloy | Metals and Alloys | steel, iron, metal, alloy, ispat, aluminium, copper
+steel, iron, iron and steel, tmt | | steel, iron, ispat, tmt
+metal, alloy, metal trading | Metals and Alloys | steel, iron, metal, alloy, ispat, aluminium, aluminum, copper, brass
+aluminium, aluminum | | aluminium, aluminum
 chemical | Diversified Chemicals, Chemical Distributors, Agrochemicals, Paints and Coatings, Dyes Pigments and Inks | chemical, chem, paint, dye, coating
 plastic, polymer | Polymers | plastic, polymer, plast, *plast, polypack*
 rubber, tyre | | rubber, tyre, tread
@@ -33,8 +35,13 @@ packaging, package, packing, carton | Packaging Products, Food Packaging, Packag
 paper, paper mill, paper board | | paper, paper board, kraft
 medical equipment, medical device, surgical | Medical Device Distributors, Traditional Medical Devices, Medical Supplies and Consumables, Diversified Medical Devices | medical device, medical equipment, medical system, surgical*, medi equip*, bio medical, biomedical
 pharma, pharmaceutical, medicine, drug | Traditional Pharmaceuticals, Pharmaceutical Distributors, Diversified Pharmaceuticals, Biopharma Outsourcing, Pharmacies | pharma*, drug, medicine, laborator*, remedies
-hospital, healthcare, health, clinic, medical | Hospitals, Hospital Chains, Clinics, Clinic Chains, Clinical Laboratories, Medical Device Distributors, Traditional Medical Devices, Medical Supplies and Consumables | hospital, health*, clinic, medical, medicare, dental, eye care, diagnostic
-education, school, college, engineering college, training, coaching, institute | Educational Support Services, Continuing Education Centres, Higher Education Institutions, K-12 Schools, Continued Learning | education*, school, college, academy, institut*, learning, training, edu*
+hospital, clinic, nursing home, medical centre, medical center | Hospitals, Hospital Chains, Clinics, Clinic Chains | hospital, clinic, nursing home, medical centre, medical center, eye care, dental care
+diagnostic, laboratory, lab, scan centre, scan center | Clinical Laboratories | diagnostic, scan, clinical lab, clinical laboratory, medical lab, medical laboratory
+healthcare, health care, health, medical | Hospitals, Hospital Chains, Clinics, Clinic Chains, Clinical Laboratories, Medical Device Distributors, Traditional Medical Devices, Medical Supplies and Consumables | hospital, health*, clinic, medical, medicare, dental, eye care, diagnostic
+school, matriculation school, cbse school | K-12 Schools | school, vidyalaya, matriculation
+college, engineering college, arts college, university, higher education | Higher Education Institutions | college, university, polytechnic
+training, coaching, academy, institute, training centre, training center | Continuing Education Centres, Continued Learning | training, coaching, academy, institut*, skill
+education, educational institution, educational | Educational Support Services, Continuing Education Centres, Higher Education Institutions, K-12 Schools, Continued Learning | education*, school, college, academy, institut*, learning, training, edu*
 software, it, it services, information technology, tech | IT Services, IT Operations, IT Support Services, Application Development Tools, Software Testing Tools, Enterprise Resource Planning, Digital Transformation Services | software, infotech, softech, it solution, it service, infosystem, computer
 construction, contractor, civil, builder, infrastructure | Construction Contractors, Construction Management Services | construction, builder, contractor, infra, infrastructure, infratech
 real estate, property, realty, developer, housing, promoter | Real Estate & Infrastructure Developers, Real Estate Brokers | real estate, realt*, propert*, estate, promoter, housing, homes, shelter, developer
@@ -65,7 +72,9 @@ coir, coconut | | coir, coconut, coco, copra
 match, fireworks, cracker | | match works, match industries, matches, firework, pyrotech*, cracker
 glass, ceramic | | glass, ceramic
 beauty, cosmetic, personal care, salon | Beauty & Personal Care Products, Beauty Tech | beauty, cosmetic, herbal, salon, spa
-media, film, cinema, entertainment, advertising | Film & TV Studios, Marketing Services, Digital Publishing Platforms | media, film, cinema*, entertainment, studio, advertis*, pictures
+advertising, advertisement, advertiser, ad agency, marketing agency | Marketing Services | advertis*, ads, branding
+film, cinema, movie, film production | Film & TV Studios | film, cinema*, movie, pictures, talkies
+media, entertainment | Film & TV Studios, Marketing Services, Digital Publishing Platforms | media, film, cinema*, entertainment, studio, advertis*, pictures
 consulting, consultancy, consultant | Management Consulting Services, Engineering Consulting | consult*, advisor*
 staffing, manpower, hr, recruitment, security service | HR Services, Physical Security Services, Facility Management Services | manpower, staffing, hr, recruit*, placement, security, facility
 waste, recycling, water treatment, environment | Waste & Water Management, Water and Wastewater Management Tech, Solid Waste Management Tech | recycl*, waste, enviro*, water treatment, scrap
