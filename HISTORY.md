@@ -2,6 +2,12 @@
 
 Newest changes are at the top. "Admin" means only people with the Admin role see it.
 
+## 26. Motion between pages
+- Opening a company, a comparison or a list slides in from the right. Going back slides in from the left. Another menu page rises gently.
+- It takes a quarter of a second and nothing waits for it. Filters, sorting, typing and tabs don't move.
+- It is off for anyone who has turned off animations on their computer.
+- `App.svelte` does it, with no extra library. `tests/test_motion.py` checks it.
+
 ## 25. Ask, part 3: answers as well as lists
 - Four kinds of question now get an answer, with the companies behind it listed below: **which is biggest** ("biggest sector in Chennai"), **how many** ("how many hospitals in Madurai"), **typical or total** ("average revenue of textile companies in Erode") and **this one or that one** ("Erode or Tiruppur in textile", up to four).
 - Where a question has two right answers, by number and by revenue, both are said.

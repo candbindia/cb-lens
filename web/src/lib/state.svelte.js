@@ -10,11 +10,12 @@ export const app = $state({ me: null, rev: 0, view: 'companies', filters: blankF
 const KEYS = ['view', 'company', 'ipoTab', 'compare', 'versus', 'compareMode', 'play', 'cards', 'part']
 const snap = () => Object.fromEntries(KEYS.map(k => [k, $state.snapshot(app[k])]))
 let trail = [], at = 0, skip = false
+export const moved = { back: false }   // which way the last step went, for the page motion
 const stay = () => app.dirty && !confirm('Leave without saving your changes?')
 function visit(next) {
   if (stay()) return false
   app.dirty = false
-  trail[at] = snap(); trail.length = ++at
+  trail[at] = snap(); trail.length = ++at; moved.back = false
   Object.assign(app, next)
   history.pushState({ at }, '')
   return true
@@ -27,7 +28,7 @@ addEventListener('popstate', e => {
   if (to === at) return
   if (stay()) { skip = true; history.go(at - to); return }
   app.dirty = false
-  trail[at] = snap()
+  trail[at] = snap(); moved.back = to < at
   if (trail[to]) { at = to; Object.assign(app, trail[to]) }
 })
 history.replaceState({ at: 0 }, '')

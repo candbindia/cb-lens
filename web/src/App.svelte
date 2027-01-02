@@ -1,8 +1,8 @@
 <script>
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { api, warm, signedIn, signOut, canChangePassword } from './lib/api.js'
   import { load, sync, forget } from './lib/store.js'
-  import { app, go, back, resetTrail, toast, openIpo, openPlay, openAdmin } from './lib/state.svelte.js'
+  import { app, go, back, moved, resetTrail, toast, openIpo, openPlay, openAdmin } from './lib/state.svelte.js'
   import Login from './views/Login.svelte'
   import Companies from './views/Companies.svelte'
   import Company from './views/Company.svelte'
@@ -72,6 +72,25 @@
   // on a phone, Listed IPOs and Admin live under More
   let lit = $derived(room <= 800 && ['listed', 'admin'].includes(on) ? 'more' : on)
   const to = part => { menu = false; openAdmin(part) }
+
+  // ---- moving between pages. Opening something slides in from the right, going back from the left, another menu page rises.
+  // Only a change of page moves. Filters, sorting, typing and tabs inside a page never do, and a click works at once.
+  let stage = $state(), last = null
+  const DEEP = { company: () => JSON.stringify(app.company), compare: () => app.compare, play: () => app.play }
+  let page = $derived.by(() => { const inside = DEEP[app.view]?.(); return { id: [app.view, app.view === 'ipo' ? app.ipoTab : '', inside || ''].join('|'), deep: !!inside } })
+  const calm = matchMedia('(prefers-reduced-motion: reduce)')
+  $effect(() => {
+    const now = page, el = stage
+    untrack(() => {
+      if (!el) { last = null; return }
+      const was = last; last = now
+      if (!was || was.id === now.id || calm.matches) return
+      // a side panel that is open hangs on to the window, so then the page only fades
+      const from = app.cards.length ? 'none' : moved.back && (was.deep || now.deep) ? 'translateX(-28px)' : now.deep && !moved.back ? 'translateX(28px)' : 'translateY(10px)'
+      el.getAnimations().forEach(a => a.cancel())
+      el.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.7,.3,1)' })
+    })
+  })
 </script>
 
 {#snippet icon(id)}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={ICON[id]}></path></svg>{/snippet}
@@ -120,7 +139,7 @@
             <button class="out" onclick={leave}>Sign out</button></div>{/if}
         </div>
       </header>
-      <main class:fill={['companies', 'insights'].includes(app.view) || (app.view === 'ipo' && app.ipoTab === 'listed') || (app.view === 'play' && app.play)}>
+      <main bind:this={stage} class:fill={['companies', 'insights'].includes(app.view) || (app.view === 'ipo' && app.ipoTab === 'listed') || (app.view === 'play' && app.play)}>
         {#if app.view === 'companies' || app.view === 'insights'}<Companies />
         {:else if app.view === 'company'}{#key JSON.stringify(app.company)}<Company />{/key}
         {:else if app.view === 'ipo'}
@@ -140,7 +159,7 @@
 <style>
   .fail{max-width:480px;margin:26svh auto 0}.fail b{font-size:17px}.fail p{margin:5px 0 13px}
   .shell{height:100svh;display:flex}
-  .side{flex:1;min-width:0;display:flex;flex-direction:column}
+  .side{flex:1;min-width:0;display:flex;flex-direction:column;overflow:clip}
   nav{width:86px;flex:none;display:flex;flex-direction:column;gap:2px;background:var(--rail);color:#C9D3DE;overflow:hidden auto;scrollbar-width:thin}
   .logo{display:flex;align-items:center;justify-content:center;gap:5px;height:57px;flex:none;margin-bottom:4px;color:#fff;font-size:18px}
   nav button{position:relative;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:56px;margin:0 5px;border-radius:5px;font-size:13px;font-weight:500}
@@ -162,11 +181,10 @@
   .pop{position:absolute;right:0;top:calc(100% + 8px);z-index:30;display:grid;background:var(--card);border-radius:6px;box-shadow:var(--shadow);padding:6px 0;min-width:230px;max-width:80vw}
   .who{display:grid;padding:8px 16px 11px;border-bottom:1px solid var(--line);margin-bottom:6px;overflow-wrap:anywhere}.pop button{text-align:left;padding:9px 16px}.pop button:hover{background:var(--panel)}.out:not(:nth-child(2)){border-top:1px solid var(--line);margin-top:6px}
   main{flex:1;min-height:0;overflow:hidden auto}
-  main > :global(*){animation:fade-in .16s ease-out}
   .wait{position:fixed;inset:0 0 auto;height:3px;z-index:70;overflow:hidden;background:#C6D6EE}
   .wait i{position:absolute;inset:0;width:40%;background:var(--acc);animation:along 1.1s cubic-bezier(.45,.05,.55,.95) infinite}
   @keyframes along{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
-  @media (prefers-reduced-motion:reduce){main > :global(*){animation:none}.wait i{width:100%;animation:none}}
+  @media (prefers-reduced-motion:reduce){.wait i{width:100%;animation:none}}
   main.fill{display:flex;flex-direction:column;overflow:hidden}
   .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--rail);color:#fff;padding:11px 15px;border-radius:4px;z-index:50;width:max-content;max-width:90vw;box-shadow:var(--shadow)}
   @media (max-width:800px){
